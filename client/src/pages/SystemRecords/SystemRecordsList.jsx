@@ -1,5 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import useSWR from 'swr';
 import SystemRecordsService from '../../services/systemRecordsService';
 import { 
@@ -44,6 +44,7 @@ const HeaderCell = ({
 };
 
 const SystemRecordsList = () => {
+  const location = useLocation();
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(25);
   const [searchInput, setSearchInput] = useState('');
@@ -231,7 +232,8 @@ const SystemRecordsList = () => {
                     <td className="py-3 px-4 font-medium text-slate-700">
                       {rec?.Employee ? (
                         <Link 
-                          to={`/employees/${rec.Employee.Id}`} 
+                          to={`/employees/${rec.Employee.Id}`}
+                          state={{ from: location.pathname + location.search }}
                           className="hover:text-emerald-600 font-bold transition-colors"
                         >
                           {formatEmployeeName(rec.Employee)}

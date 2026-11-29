@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import useSWR from 'swr';
 import { useAuth } from '../../context/AuthContext';
 import EmployeeService from '../../services/employeeService';
 import { getAllowedProvinces, getMofatishiyat, getMohafathat } from '../../utils/constants';
 import EmployeeModal from './EmployeeModal';
-import { Search, MoreVertical, Loader2, Users, ArrowUpDown, ChevronDown, ChevronRight, ChevronLeft, Download } from 'lucide-react';
+import { Search, MoreVertical, Loader2, Users, ArrowUpDown, ChevronDown, ChevronRight, ChevronLeft, Download, RotateCcw } from 'lucide-react';
 import { useToast } from '../../components/ui/Toast';
 import ConfirmModal from '../../components/ui/ConfirmModal';
 import { refreshEmployees } from '../../utils/cacheManager';
@@ -70,7 +70,7 @@ const EmployeeSearchBox = React.memo(({ initialValue, onCommit }) => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
       onCommit(val);
-    }, 200);
+    }, 300);
   };
 
   const handleKeyDown = (e) => {
@@ -108,40 +108,103 @@ const EmployeeSearchBox = React.memo(({ initialValue, onCommit }) => {
   );
 });
 
+const SCROLL_STORAGE_KEY = 'employees_list_scroll_state';
+
 const EmployeesList = () => {
   const { user, hasPermission } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
+  const tableScrollRef = useRef(null);
 
   // --- Generic Confirm Modal State ---
   const [confirmState, setConfirmState] = useState({ open: false, title: '', message: '', onConfirm: null });
   const showConfirm = (title, message, onConfirm) => setConfirmState({ open: true, title, message, onConfirm });
   const closeConfirm = () => setConfirmState({ open: false, title: '', message: '', onConfirm: null });
-  
-  // Pagination & Search state — initialized from URL
-  const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(25);
-  const [search, setSearch] = useState(searchParams.get('search') || '');
-  const [provinceFilter, setProvinceFilter] = useState('');
-  const [directorateFilter, setDirectorateFilter] = useState('');
-  const [fileStatusFilter, setFileStatusFilter] = useState('');
+
   const [isExporting, setIsExporting] = useState(false);
 
-  // Sorting state
-  const [sortBy, setSortBy] = useState('Id');
-  const [sortOrder, setSortOrder] = useState('desc');
+  // Single-source-of-truth filter, search, sort & pagination state derived directly from URL searchParams
+  const search = (searchParams.get('search') || '').trim();
+  const provinceFilter = searchParams.get('province') || '';
+  const directorateFilter = searchParams.get('workplace') || searchParams.get('directorate') || '';
+  const fileStatusFilter = searchParams.get('status') || searchParams.get('fileStatus') || '';
+  const jobTitleFilter = searchParams.get('jobTitle') || searchParams.get('category') || '';
 
-  const handleSort = (field) => {
-    if (sortBy === field) {
-      setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc');
-    } else {
-      setSortBy(field);
-      setSortOrder(field === 'Id' ? 'desc' : 'asc');
-    }
-    setPage(1);
-  };
-  
+  const rawPage = parseInt(searchParams.get('page') || '1', 10);
+  const page = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1;
+
+  const rawLimit = parseInt(searchParams.get('limit') || '25', 10);
+  const limit = [25, 50, 100].includes(rawLimit) ? rawLimit : 25;
+
+  const sortBy = searchParams.get('sortBy') || 'Id';
+  const sortOrder = searchParams.get('sortOrder') === 'asc' ? 'asc' : 'desc';
+
+  const hasActiveFilters = Boolean(
+    search ||
+    provinceFilter ||
+    directorateFilter ||
+    fileStatusFilter ||
+    jobTitleFilter ||
+    sortBy !== 'Id' ||
+    sortOrder !== 'desc'
+  );
+
+  // Atomically updates URL query params (omitting defaults) with { replace: true } — single fetch per action
+  const updateQueryParams = useCallback((patch) => {
+    setSearchParams((prev) => {
+      const currentSearch = (prev.get('search') || '').trim();
+      const currentProvince = prev.get('province') || '';
+      const currentWorkplace = prev.get('workplace') || prev.get('directorate') || '';
+      const currentStatus = prev.get('status') || prev.get('fileStatus') || '';
+      const currentJobTitle = prev.get('jobTitle') || prev.get('category') || '';
+      const curPageRaw = parseInt(prev.get('page') || '1', 10);
+      const currentPage = Number.isFinite(curPageRaw) && curPageRaw > 0 ? curPageRaw : 1;
+      const curLimitRaw = parseInt(prev.get('limit') || '25', 10);
+      const currentLimit = [25, 50, 100].includes(curLimitRaw) ? curLimitRaw : 25;
+      const currentSortBy = prev.get('sortBy') || 'Id';
+      const currentSortOrder = prev.get('sortOrder') === 'asc' ? 'asc' : 'desc';
+
+      const next = {
+        search: patch.search !== undefined ? patch.search : currentSearch,
+        province: patch.province !== undefined ? patch.province : currentProvince,
+        workplace: patch.workplace !== undefined ? patch.workplace : currentWorkplace,
+        status: patch.status !== undefined ? patch.status : currentStatus,
+        jobTitle: patch.jobTitle !== undefined ? patch.jobTitle : currentJobTitle,
+        page: patch.page !== undefined ? patch.page : currentPage,
+        limit: patch.limit !== undefined ? patch.limit : currentLimit,
+        sortBy: patch.sortBy !== undefined ? patch.sortBy : currentSortBy,
+        sortOrder: patch.sortOrder !== undefined ? patch.sortOrder : currentSortOrder,
+      };
+
+      const params = new URLSearchParams();
+      if (next.search) params.set('search', next.search);
+      if (next.province) params.set('province', next.province);
+      if (next.workplace) params.set('workplace', next.workplace);
+      if (next.status) params.set('status', next.status);
+      if (next.jobTitle) params.set('jobTitle', next.jobTitle);
+      if (next.page > 1) params.set('page', String(next.page));
+      if (next.limit !== 25) params.set('limit', String(next.limit));
+      if (next.sortBy !== 'Id' || next.sortOrder !== 'desc') {
+        params.set('sortBy', next.sortBy);
+        params.set('sortOrder', next.sortOrder);
+      }
+      return params;
+    }, { replace: true });
+  }, [setSearchParams]);
+
+  const handleResetFilters = useCallback(() => {
+    setSearchParams(new URLSearchParams(), { replace: true });
+  }, [setSearchParams]);
+
+  const handleSort = useCallback((field) => {
+    const nextOrder = sortBy === field
+      ? (sortOrder === 'asc' ? 'desc' : 'asc')
+      : (field === 'Id' ? 'desc' : 'asc');
+    updateQueryParams({ sortBy: field, sortOrder: nextOrder, page: 1 });
+  }, [sortBy, sortOrder, updateQueryParams]);
+
   const allowedProvinces = useMemo(() => getAllowedProvinces(user), [user]);
 
   const availableMofatishiyat = useMemo(() => (provinceFilter ? getMofatishiyat(provinceFilter) : []), [provinceFilter]);
@@ -168,8 +231,8 @@ const EmployeesList = () => {
     }
   }, []);
 
-  const { data, error, isLoading, isValidating, mutate } = useSWR(
-    ['/api/employees', page, limit, search, provinceFilter, directorateFilter, fileStatusFilter, '', sortBy, sortOrder],
+  const { data, error, isLoading, isValidating } = useSWR(
+    ['/api/employees', page, limit, search, provinceFilter, directorateFilter, fileStatusFilter, jobTitleFilter, sortBy, sortOrder],
     fetchEmployees,
     { revalidateOnFocus: false, keepPreviousData: true }
   );
@@ -180,7 +243,50 @@ const EmployeesList = () => {
 
   const employees = data?.data || [];
   const meta = data?.meta || { total: 0, totalPages: 0 };
-  
+
+  // Save scroll position right before navigating to /employees/:id
+  const saveScrollBeforeProfile = useCallback((empId) => {
+    try {
+      const mainEl = document.querySelector('main');
+      sessionStorage.setItem(
+        SCROLL_STORAGE_KEY,
+        JSON.stringify({
+          scrollY: window.scrollY || 0,
+          mainScrollTop: mainEl ? mainEl.scrollTop : 0,
+          tableScrollTop: tableScrollRef.current ? tableScrollRef.current.scrollTop : 0,
+          lastEmployeeId: empId,
+        })
+      );
+    } catch (_) {}
+  }, []);
+
+  // Restore scroll position once when returning from /employees/:id
+  useEffect(() => {
+    if (isInitialLoading || employees.length === 0) return;
+    let raw = null;
+    try {
+      raw = sessionStorage.getItem(SCROLL_STORAGE_KEY);
+    } catch (_) {}
+    if (!raw) return;
+
+    try {
+      sessionStorage.removeItem(SCROLL_STORAGE_KEY);
+      const saved = JSON.parse(raw);
+      requestAnimationFrame(() => {
+        if (typeof saved?.scrollY === 'number') {
+          window.scrollTo(0, saved.scrollY);
+        }
+        const mainEl = document.querySelector('main');
+        if (mainEl && typeof saved?.mainScrollTop === 'number') {
+          mainEl.scrollTop = saved.mainScrollTop;
+        }
+        if (tableScrollRef.current && typeof saved?.tableScrollTop === 'number') {
+          tableScrollRef.current.scrollTop = saved.tableScrollTop;
+        }
+      });
+    } catch (_) {}
+  }, [isInitialLoading, employees.length]);
+
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState(null);
@@ -190,15 +296,8 @@ const EmployeesList = () => {
   const [openDropdownId, setOpenDropdownId] = useState(null);
 
   const commitSearch = useCallback((value) => {
-    const trimmed = value.trim();
-    setSearch(trimmed);
-    setPage(1);
-    if (trimmed) {
-      setSearchParams({ search: trimmed }, { replace: true });
-    } else {
-      setSearchParams({}, { replace: true });
-    }
-  }, [setSearchParams]);
+    updateQueryParams({ search: value.trim(), page: 1 });
+  }, [updateQueryParams]);
 
   const handleExport = async () => {
     try {
@@ -277,10 +376,10 @@ const EmployeesList = () => {
       <div className="flex flex-col sm:flex-row justify-between items-center mb-6 bg-white p-3 rounded-xl border border-gray-200">
         
         {/* Right side: Dropdowns & Search */}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <select 
             value={provinceFilter}
-            onChange={(e) => { setProvinceFilter(e.target.value); setDirectorateFilter(''); setPage(1); }}
+            onChange={(e) => updateQueryParams({ province: e.target.value, workplace: '', page: 1 })}
             className="flex items-center gap-2 text-sm font-medium text-gray-600 px-3 py-2 hover:bg-gray-50 rounded-lg outline-none bg-transparent cursor-pointer appearance-none"
           >
             <option value="">الولاية: الكل</option>
@@ -294,7 +393,7 @@ const EmployeesList = () => {
 
           <select 
             value={directorateFilter}
-            onChange={(e) => { setDirectorateFilter(e.target.value); setPage(1); }}
+            onChange={(e) => updateQueryParams({ workplace: e.target.value, page: 1 })}
             className="flex items-center gap-2 text-sm font-medium text-gray-600 px-3 py-2 hover:bg-gray-50 rounded-lg outline-none bg-transparent cursor-pointer appearance-none"
           >
             <option value="">الجهة: الكل</option>
@@ -316,7 +415,7 @@ const EmployeesList = () => {
 
           <select 
             value={fileStatusFilter}
-            onChange={(e) => { setFileStatusFilter(e.target.value); setPage(1); }}
+            onChange={(e) => updateQueryParams({ status: e.target.value, page: 1 })}
             className="flex items-center gap-2 text-sm font-medium text-gray-600 px-3 py-2 hover:bg-gray-50 rounded-lg outline-none bg-transparent cursor-pointer appearance-none"
           >
             <option value="">حالة الملف: الكل</option>
@@ -331,6 +430,18 @@ const EmployeesList = () => {
           <div className="h-4 w-px bg-gray-200 ml-2"></div>
 
           <EmployeeSearchBox initialValue={search} onCommit={commitSearch} />
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-600 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+              title="مسح جميع الفلاتر والعودة للوضع الافتراضي"
+            >
+              <RotateCcw size={14} />
+              مسح الفلاتر
+            </button>
+          )}
         </div>
 
         {/* Left side: Add Button & Export Button */}
@@ -368,7 +479,7 @@ const EmployeesList = () => {
 
       {/* DataGrid */}
       <div className="bg-white rounded-xl border border-gray-200 overflow-hidden flex-1 flex flex-col relative">
-        <div className="overflow-x-auto flex-1 custom-scrollbar">
+        <div ref={tableScrollRef} className="overflow-auto flex-1 custom-scrollbar">
           <table className="w-full text-right border-collapse">
             <thead className="sticky top-0 z-10 bg-white">
               <tr>
@@ -403,7 +514,12 @@ const EmployeesList = () => {
                     
                     {/* Name */}
                     <td className="py-3 px-4">
-                      <Link to={`/employees/${emp.Id}`} className="font-bold text-slate-800 hover:text-emerald-600 transition-colors">
+                      <Link
+                        to={`/employees/${emp.Id}`}
+                        state={{ from: location.pathname + location.search }}
+                        onClick={() => saveScrollBeforeProfile(emp.Id)}
+                        className="font-bold text-slate-800 hover:text-emerald-600 transition-colors"
+                      >
                         {formatEmployeeName(emp)}
                       </Link>
                     </td>
@@ -441,7 +557,12 @@ const EmployeesList = () => {
                           <div className="absolute left-0 mt-2 w-52 rounded-xl shadow-lg bg-white ring-1 ring-black ring-opacity-5 z-50">
                             <div className="py-1" role="menu">
                               <button
-                                onClick={(e) => { e.stopPropagation(); navigate(`/employees/${emp.Id}`); setOpenDropdownId(null); }}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  saveScrollBeforeProfile(emp.Id);
+                                  setOpenDropdownId(null);
+                                  navigate(`/employees/${emp.Id}`, { state: { from: location.pathname + location.search } });
+                                }}
                                 className="w-full text-right px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2 cursor-pointer"
                               >
                                 عرض الملف الشخصي
@@ -508,7 +629,7 @@ const EmployeesList = () => {
           <div className="flex gap-2">
             <button
               id="employees-prev-page"
-              onClick={() => setPage(p => Math.max(1, p - 1))}
+              onClick={() => updateQueryParams({ page: Math.max(1, page - 1) })}
               disabled={page === 1}
               className="flex items-center gap-1 px-4 py-1.5 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
             >
@@ -516,11 +637,11 @@ const EmployeesList = () => {
               السابق
             </button>
             <button className="px-4 py-1.5 bg-emerald-500 text-white rounded-lg text-sm font-medium shadow-sm">
-              {meta.page}
+              {meta.page || page}
             </button>
             <button
               id="employees-next-page"
-              onClick={() => setPage(p => Math.min(meta.totalPages, p + 1))}
+              onClick={() => updateQueryParams({ page: Math.min(meta.totalPages, page + 1) })}
               disabled={page === meta.totalPages || meta.totalPages === 0}
               className="flex items-center gap-1 px-4 py-1.5 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
             >
@@ -537,7 +658,7 @@ const EmployeesList = () => {
             أظهر
             <select 
               value={limit}
-              onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }}
+              onChange={(e) => updateQueryParams({ limit: Number(e.target.value), page: 1 })}
               className="border border-gray-200 rounded-lg px-2 py-1 outline-none bg-white text-slate-800"
             >
               <option value={25}>25</option>

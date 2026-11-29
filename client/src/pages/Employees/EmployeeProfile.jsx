@@ -1,5 +1,5 @@
 import React, { useState, Suspense, lazy } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import useSWR from 'swr';
 import apiClient from '../../services/apiClient';
 import { useAuth } from '../../context/AuthContext';
@@ -32,7 +32,18 @@ const fetcher = async (url) => {
 const EmployeeProfile = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { hasPermission } = useAuth();
+
+  const handleBack = () => {
+    if (location.state?.from) {
+      navigate(location.state.from);
+    } else if (window.history.state?.idx > 0) {
+      navigate(-1);
+    } else {
+      navigate('/employees');
+    }
+  };
 
   const [activeTab, setActiveTab] = useState('profile');
 
@@ -72,7 +83,7 @@ const EmployeeProfile = () => {
     return (
       <div className="p-8" dir="rtl">
         <button
-          onClick={() => navigate(-1)}
+          onClick={handleBack}
           className="flex items-center text-gray-500 hover:text-slate-900 mb-6 font-medium text-sm cursor-pointer"
         >
           <ArrowRight size={18} className="ml-2" /> العودة للقائمة
@@ -90,7 +101,7 @@ const EmployeeProfile = () => {
       <div className="flex justify-between items-center mb-6 pt-4">
         <div className="flex items-center gap-4">
           <button
-            onClick={() => navigate(-1)}
+            onClick={handleBack}
             className="p-2 rounded-full hover:bg-gray-100 transition-colors cursor-pointer"
             title="العودة"
           >

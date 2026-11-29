@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import useSWR from 'swr';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { getAllowedProvinces, getMofatishiyat, getMohafathat } from '../../utils/constants';
 import EmployeeStatesService from '../../services/employeeStatesService';
@@ -46,6 +46,7 @@ const LEAVE_TYPE_OPTIONS = [
 const EmployeeStatesList = () => {
   const { user, hasPermission } = useAuth();
   const [searchParams] = useSearchParams();
+  const location = useLocation();
   const toast = useToast();
 
   const [page, setPage] = useState(1);
@@ -373,10 +374,21 @@ const EmployeeStatesList = () => {
               ) : (
                 states.map((st) => {
                   const status = getRowStatus(st.EndDate, st.IsResumed, st.CustomEndText || st.customEndText);
+                  const empId = st?.EmployeesId || st?.EmployeeId || st?.Employee?.Id;
                   return (
                     <tr key={st.Id} className={`${getRowBgStyles(status)} transition-colors group`}>
                       <td className="py-3 px-4 font-bold text-slate-800">
-                        {formatEmployeeName(st?.Employee, 'غير محدد')}
+                        {empId ? (
+                          <Link
+                            to={`/employees/${empId}`}
+                            state={{ from: location.pathname + location.search }}
+                            className="hover:text-emerald-600 transition-colors"
+                          >
+                            {formatEmployeeName(st?.Employee, 'غير محدد')}
+                          </Link>
+                        ) : (
+                          formatEmployeeName(st?.Employee, 'غير محدد')
+                        )}
                       </td>
                       <td className="py-3 px-4 text-gray-500 font-medium">
                         {st?.RecordCategory || '-'}

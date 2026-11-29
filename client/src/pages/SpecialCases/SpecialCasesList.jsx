@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import useSWR from 'swr';
-import { useSearchParams, Link } from 'react-router-dom';
+import { useSearchParams, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { getAllowedProvinces, getMofatishiyat, getMohafathat } from '../../utils/constants';
 import SpecialCasesService from '../../services/specialCasesService';
@@ -34,6 +34,7 @@ import {
 export default function SpecialCasesList() {
   const { user, hasPermission } = useAuth();
   const [searchParams] = useSearchParams();
+  const location = useLocation();
   const toast = useToast();
 
   const [page, setPage] = useState(1);
@@ -320,6 +321,7 @@ export default function SpecialCasesList() {
                       <td className="py-3 px-4 font-bold text-slate-800">
                         <Link
                           to={`/employees/${empId}`}
+                          state={{ from: location.pathname + location.search }}
                           className="hover:text-emerald-700 transition-colors"
                         >
                           {formatEmployeeName(c.Employee, 'غير محدد')}
