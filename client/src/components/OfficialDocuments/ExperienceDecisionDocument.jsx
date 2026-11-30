@@ -217,9 +217,9 @@ export default function ExperienceDecisionDocument({
   ].filter(Boolean).length;
 
   const isDense = activeDynamicCount >= 3 || (activeDynamicCount >= 2 && calc.hasPrior);
-  const bodyFontSize = isDense ? "12pt" : "12.8pt";
-  const bodyLineHeight = isDense ? "1.45" : "1.55";
-  const recitalMarginBottom = isDense ? "3px" : "4.5px";
+  const bodyFontSize = isDense ? "13.2pt" : "14pt";
+  const bodyLineHeight = isDense ? "1.38" : "1.48";
+  const recitalMarginBottom = isDense ? "2.5px" : "4px";
 
   const displayRefNum = String(refNumber || "").trim() || ".............";
   const displayYear = year || new Date().getFullYear();
@@ -296,7 +296,7 @@ export default function ExperienceDecisionDocument({
         maxHeight: "297mm",
         backgroundColor: "#ffffff",
         color: "#000000",
-        padding: isDense ? "10mm 15mm 10mm 15mm" : "12mm 16mm 12mm 16mm",
+        padding: isDense ? "9.5mm 14.5mm 9.5mm 14.5mm" : "11.5mm 15.5mm 11.5mm 15.5mm",
         boxSizing: "border-box",
         fontFamily: '"Traditional Arabic", "Amiri", "Times New Roman", serif',
         overflow: "hidden",
@@ -307,9 +307,9 @@ export default function ExperienceDecisionDocument({
       <div
         style={{
           textAlign: "center",
-          fontSize: "14.5pt",
+          fontSize: "15.5pt",
           fontWeight: 700,
-          marginBottom: isDense ? "4px" : "6px",
+          marginBottom: isDense ? "3px" : "5px",
           color: "#000000",
         }}
       >
@@ -322,7 +322,7 @@ export default function ExperienceDecisionDocument({
           justifyContent: "space-between",
           alignItems: "flex-start",
           direction: "ltr",
-          marginBottom: isDense ? "6px" : "10px",
+          marginBottom: isDense ? "5px" : "8px",
         }}
       >
         {/* TOP LEFT: QR Code */}
@@ -333,9 +333,9 @@ export default function ExperienceDecisionDocument({
           dir="rtl"
           style={{
             textAlign: "right",
-            fontSize: "12.5pt",
+            fontSize: "13.5pt",
             fontWeight: 700,
-            lineHeight: "1.4",
+            lineHeight: "1.38",
             color: "#000000",
           }}
         >
@@ -343,7 +343,7 @@ export default function ExperienceDecisionDocument({
           <div>المديرية العامة للأملاك الوطنية</div>
           <div>المديرية الجهوية للأملاك الوطنية بالشلف</div>
           <div>المديرية الفرعية للإدارة العامة</div>
-          <div style={{ marginTop: "4px", fontSize: "12pt" }}>
+          <div style={{ marginTop: "3px", fontSize: "13pt" }}>
             {"رقم: "}
             <BidiSpan>{displayRefNum}</BidiSpan>
             {" / م.ج.أ.و.ش / "}
@@ -356,9 +356,9 @@ export default function ExperienceDecisionDocument({
       <div
         style={{
           textAlign: "center",
-          fontSize: "17.5pt",
+          fontSize: "18.5pt",
           fontWeight: 700,
-          margin: isDense ? "4px 0 8px" : "6px 0 10px",
+          margin: isDense ? "3px 0 6px" : "5px 0 9px",
           color: "#000000",
         }}
       >
@@ -368,9 +368,9 @@ export default function ExperienceDecisionDocument({
       {/* ══════════════ OPENING AUTHORITY ══════════════ */}
       <div
         style={{
-          fontSize: "14pt",
+          fontSize: "15pt",
           fontWeight: 700,
-          marginBottom: isDense ? "4px" : "6px",
+          marginBottom: isDense ? "3px" : "5px",
           color: "#000000",
         }}
       >
@@ -454,8 +454,8 @@ export default function ExperienceDecisionDocument({
         style={{
           textAlign: "center",
           fontWeight: 700,
-          fontSize: isDense ? "13pt" : "14pt",
-          margin: isDense ? "6px 0 6px" : "9px 0 9px",
+          fontSize: isDense ? "14pt" : "15pt",
+          margin: isDense ? "5px 0 5px" : "8px 0 8px",
           color: "#000000",
         }}
       >
@@ -465,10 +465,10 @@ export default function ExperienceDecisionDocument({
       {/* ══════════════ ARTICLE 1 ══════════════ */}
       <div
         style={{
-          fontSize: isDense ? "12.2pt" : "13.2pt",
-          lineHeight: isDense ? "1.5" : "1.6",
+          fontSize: isDense ? "13.4pt" : "14.5pt",
+          lineHeight: isDense ? "1.42" : "1.52",
           textAlign: "justify",
-          marginBottom: isDense ? "6px" : "9px",
+          marginBottom: isDense ? "5px" : "8px",
           color: "#000000",
         }}
       >
@@ -484,11 +484,11 @@ export default function ExperienceDecisionDocument({
           <div
             dir="rtl"
             style={{
-              marginTop: isDense ? "4px" : "6px",
+              marginTop: isDense ? "3px" : "5px",
               paddingRight: "22px",
               fontWeight: 700,
-              fontSize: isDense ? "12.4pt" : "13.2pt",
-              lineHeight: isDense ? "1.5" : "1.6",
+              fontSize: isDense ? "13.4pt" : "14.2pt",
+              lineHeight: isDense ? "1.42" : "1.5",
               color: "#000000",
               display: "flex",
               flexDirection: "column",
@@ -539,8 +539,8 @@ export default function ExperienceDecisionDocument({
             style={{
               textAlign: "center",
               fontWeight: 700,
-              fontSize: isDense ? "12.8pt" : "13.6pt",
-              marginTop: isDense ? "4px" : "6px",
+              fontSize: isDense ? "13.8pt" : "14.8pt",
+              marginTop: isDense ? "3px" : "5px",
               color: "#000000",
             }}
           >
@@ -558,10 +558,10 @@ export default function ExperienceDecisionDocument({
       {/* ══════════════ ARTICLE 02 ══════════════ */}
       <div
         style={{
-          fontSize: isDense ? "12.2pt" : "13.2pt",
-          lineHeight: isDense ? "1.5" : "1.6",
+          fontSize: isDense ? "13.4pt" : "14.5pt",
+          lineHeight: isDense ? "1.42" : "1.52",
           textAlign: "justify",
-          marginBottom: isDense ? "10px" : "16px",
+          marginBottom: isDense ? "8px" : "14px",
           color: "#000000",
         }}
       >
@@ -580,11 +580,17 @@ export default function ExperienceDecisionDocument({
           display: "flex",
           justifyContent: "flex-end",
           paddingLeft: "18mm",
-          marginTop: isDense ? "8px" : "14px",
+          marginTop: isDense ? "6px" : "12px",
         }}
       >
-        <div style={{ width: "250px", textAlign: "center" }}>
-          <div style={{ fontSize: "13.2pt", fontWeight: 700, color: "#000000" }}>
+        <div style={{ width: "260px", textAlign: "center" }}>
+          <div
+            style={{
+              fontSize: isDense ? "13.5pt" : "14.2pt",
+              fontWeight: 700,
+              color: "#000000",
+            }}
+          >
             {"حرر بالشلف، في "}
             {issueDate ? (
               <BidiSpan>{formatDocDateYMD(issueDate)}</BidiSpan>
@@ -592,7 +598,7 @@ export default function ExperienceDecisionDocument({
               "....../....../......"
             )}
           </div>
-          <div style={{ height: isDense ? "13mm" : "19mm" }} />
+          <div style={{ height: isDense ? "11mm" : "17mm" }} />
         </div>
       </div>
     </div>
