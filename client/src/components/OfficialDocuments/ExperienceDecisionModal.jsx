@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from "react";
 import { X, Loader2 } from "lucide-react";
-import ExperienceDecisionDocument from "./ExperienceDecisionDocument";
+import ExperienceDecisionDocument, {
+  computeDetailedExperienceAllowance,
+} from "./ExperienceDecisionDocument";
 import ExperienceRecitalsForm from "./ExperienceRecitalsForm";
 import {
   getTodayIsoDate,
   toIsoDateInput,
   suggestExperienceYears,
-  computeExperienceAllowance,
   resolveEmployeeFullName,
   resolveEmployeeJobTitle,
   resolveEmployeeDirectorate,
@@ -39,6 +40,9 @@ export default function ExperienceDecisionModal({
     directorate: "",
     targetDirectorTitle: "",
     years: 0,
+    instRate: 1.4,
+    priorYears: 0,
+    priorRate: 0.7,
     extraPercent: 0,
     // 4 dynamic career recitals
     includeTemp: false,
@@ -115,6 +119,9 @@ export default function ExperienceDecisionModal({
         resolvedEmployee.Province
       ),
       years: resolvedYears,
+      instRate: 1.4,
+      priorYears: 0,
+      priorRate: 0.7,
       extraPercent: 0,
       // Dynamic career recitals
       includeTemp: false,
@@ -147,7 +154,13 @@ export default function ExperienceDecisionModal({
   const updateField = (key, value) =>
     setForm((prev) => ({ ...prev, [key]: value }));
 
-  const calc = computeExperienceAllowance(form.years, form.extraPercent, 1.4);
+  const calc = computeDetailedExperienceAllowance({
+    years: form.years,
+    instRate: form.instRate,
+    priorYears: form.priorYears,
+    priorRate: form.priorRate,
+    extraPercent: form.extraPercent,
+  });
 
   const docProps = {
     employeeId: resolvedEmployee?.Id || resolvedEmployee?.id,
@@ -269,7 +282,7 @@ export default function ExperienceDecisionModal({
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      عدد السنوات
+                      سنوات الخبرة بالمؤسسة
                     </label>
                     <input
                       type="number"
@@ -283,23 +296,56 @@ export default function ExperienceDecisionModal({
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      نسبة إضافية (%) اختيارية
+                      نسبة المؤسسة السنوية (%)
                     </label>
                     <input
                       type="number"
                       min="0"
-                      max="100"
-                      step="0.01"
-                      value={form.extraPercent}
-                      onChange={(e) => updateField("extraPercent", e.target.value)}
+                      max="10"
+                      step="0.1"
+                      value={form.instRate}
+                      onChange={(e) => updateField("instRate", e.target.value)}
                       className="w-full px-2.5 py-1.5 text-sm font-bold border border-slate-300 rounded-lg focus:ring-1 focus:ring-emerald-500 outline-none"
                       dir="ltr"
                     />
                   </div>
                 </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      سنوات الخبرة السابقة (إن وجدت)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="60"
+                      value={form.priorYears}
+                      onChange={(e) => updateField("priorYears", e.target.value)}
+                      className="w-full px-2.5 py-1.5 text-sm font-bold border border-slate-300 rounded-lg focus:ring-1 focus:ring-emerald-500 outline-none"
+                      dir="ltr"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      نسبة السابقة السنوية (%)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="10"
+                      step="0.1"
+                      value={form.priorRate}
+                      onChange={(e) => updateField("priorRate", e.target.value)}
+                      className="w-full px-2.5 py-1.5 text-sm font-bold border border-slate-300 rounded-lg focus:ring-1 focus:ring-emerald-500 outline-none"
+                      dir="ltr"
+                    />
+                  </div>
+                </div>
+
                 <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-center">
                   <span className="text-xs font-bold text-emerald-900">
-                    {calc.formulaText}
+                    {calc.summaryText}
                   </span>
                 </div>
               </div>

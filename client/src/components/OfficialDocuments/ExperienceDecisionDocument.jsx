@@ -1,39 +1,151 @@
 import React from "react";
 import DocumentQrBadge from "./DocumentQrBadge";
 import {
-  formatOfficialDate,
+  formatOfficialDateYMD,
   getOfficialGenderPhrasing,
-  computeExperienceAllowance,
-  buildExperienceDecisionQrPayload,
   generateOfficialRefCode,
 } from "./officialDocumentUtils";
 
-const FIXED_LEGAL_RECITALS = [
-  "بمقتضى الأمر رقم 06-03 المؤرخ في 19 جمادى الثانية عام 1427 الموافق 15 جويلية سنة 2006 والمتضمن القانون الأساسي العام للوظيفة العمومية، المتمم،",
-  "وبمقتضى المرسوم الرئاسي رقم 07-304 المؤرخ في 17 رمضان عام 1428 الموافق 29 سبتمبر سنة 2007 الذي يحدد الشبكة الاستدلالية لمرتبات الموظفين ونظام دفع رواتبهم، المعدل والمتمم،",
-  "وبمقتضى المرسوم الرئاسي رقم 07-308 المؤرخ في 17 رمضان عام 1428 الموافق 29 سبتمبر سنة 2007 الذي يحدد كيفيات توظيف الأعوان المتعاقدين وحقوقهم وواجباتهم والعناصر المشكلة لرواتبهم والقواعد المتعلقة بتسييرهم وكذا النظام التأديبي المطبق عليهم، المعدل والمتمم،",
-  "وبمقتضى المرسوم التنفيذي رقم 90-99 المؤرخ في أول رمضان عام 1410 الموافق 27 مارس سنة 1990 المتعلق بسلطة التعيين والتسيير الإداري، بالنسبة للموظفين وأعوان الإدارة المركزية والولايات والبلديات والمؤسسات العمومية ذات الطابع الإداري،",
-  "وبمقتضى المرسوم التنفيذي رقم 21-393 المؤرخ في 18 أكتوبر سنة 2021، يحدد تنظيم المصالح الخارجية للمديرية العامة للأملاك الوطنية وصلاحياتها،",
-];
-
-const LtrInline = ({ children, bold = true }) => (
+/**
+ * Pure inline bidi isolator for numbers, decree codes, references, and YYYY/MM/DD dates.
+ * Uses display:inline + textIndent:0 + inherited serif font so digits NEVER shift or collide
+ * with adjacent Arabic words inside justified paragraphs.
+ */
+const BidiSpan = ({ children, bold = true }) => (
   <span
     dir="ltr"
     style={{
-      display: "inline-block",
+      display: "inline",
       direction: "ltr",
       unicodeBidi: "isolate",
-      fontFamily: "Arial, 'Segoe UI', Tahoma, sans-serif",
-      fontWeight: bold ? "bold" : "normal",
+      whiteSpace: "nowrap",
+      textIndent: "0",
+      fontFamily: "inherit",
+      fontWeight: bold ? 700 : 400,
+      color: "#000000",
     }}
   >
-    {`\u2066${children}\u2069`}
+    {children}
   </span>
 );
 
+export function formatExpDecimal(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return "0";
+  const rounded = Math.round(num * 100) / 100;
+  if (Math.round(rounded * 100) % 10 === 0) {
+    return rounded.toFixed(1);
+  }
+  return rounded.toFixed(2);
+}
+
+export function padExpYears(years) {
+  const n = Math.max(0, Number(years) || 0);
+  if (Number.isInteger(n) && n > 0 && n < 10) {
+    return String(n).padStart(2, "0");
+  }
+  return String(n);
+}
+
+export function getArabicYearsLabel(years) {
+  const n = Number(years) || 0;
+  if (Number.isInteger(n) && n >= 3 && n <= 10) {
+    return "سنوات";
+  }
+  return "سنة";
+}
+
+/**
+ * Computes both prior experience allowance (if any) and current institution allowance
+ * with clean dot-decimal formatting and zero comma corruption.
+ */
+export function computeDetailedExperienceAllowance({
+  years = 0,
+  instRate = 1.4,
+  priorYears = 0,
+  priorRate = 0.7,
+  extraPercent = 0,
+}) {
+  const cleanInstYears = Math.max(0, Number(years) || 0);
+  const cleanInstRate = Math.max(0, Number(instRate) || 1.4);
+  const cleanPriorYears = Math.max(0, Number(priorYears) || 0);
+  const cleanPriorRate = Math.max(0, Number(priorRate) || 0.7);
+  const cleanLegacyExtra = Math.max(0, Number(extraPercent) || 0);
+
+  const instAmount = Math.round(cleanInstYears * cleanInstRate * 100) / 100;
+  const priorAmount =
+    cleanPriorYears > 0
+      ? Math.round(cleanPriorYears * cleanPriorRate * 100) / 100
+      : cleanLegacyExtra;
+
+  const hasPrior = cleanPriorYears > 0 || priorAmount > 0;
+  const totalAmount = Math.round((instAmount + priorAmount) * 100) / 100;
+
+  const instYearsStr = padExpYears(cleanInstYears);
+  const instYearsUnit = getArabicYearsLabel(cleanInstYears);
+  const instRateStr = formatExpDecimal(cleanInstRate);
+  const instAmountStr = formatExpDecimal(instAmount);
+
+  const priorYearsStr = padExpYears(cleanPriorYears);
+  const priorYearsUnit = getArabicYearsLabel(cleanPriorYears);
+  const priorRateStr = formatExpDecimal(cleanPriorRate);
+  const priorAmountStr = formatExpDecimal(priorAmount);
+
+  const totalAmountStr = formatExpDecimal(totalAmount);
+
+  const summaryText = hasPrior
+    ? cleanPriorYears > 0
+      ? `السابقة: ${priorYearsStr} ${priorYearsUnit} × ${priorRateStr} % = ${priorAmountStr} % | بالمؤسسة: ${instYearsStr} ${instYearsUnit} × ${instRateStr} % = ${instAmountStr} % | الإجمالي: ${totalAmountStr} %`
+      : `السابقة: ${priorAmountStr} % | بالمؤسسة: ${instYearsStr} ${instYearsUnit} × ${instRateStr} % = ${instAmountStr} % | الإجمالي: ${totalAmountStr} %`
+    : `${instYearsStr} ${instYearsUnit} × ${instRateStr} % = ${instAmountStr} %`;
+
+  return {
+    instYears: cleanInstYears,
+    instYearsStr,
+    instYearsUnit,
+    instRateStr,
+    instAmount,
+    instAmountStr,
+    hasPrior,
+    hasPriorYears: cleanPriorYears > 0,
+    priorYears: cleanPriorYears,
+    priorYearsStr,
+    priorYearsUnit,
+    priorRateStr,
+    priorAmount,
+    priorAmountStr,
+    totalAmount,
+    totalAmountStr,
+    totalYears: cleanInstYears + cleanPriorYears,
+    summaryText,
+  };
+}
+
+function formatDocDateYMD(dateInput) {
+  return formatOfficialDateYMD(dateInput, "....../....../......");
+}
+
+function renderRecitalRow(key, content, style) {
+  return (
+    <div
+      key={key}
+      style={{
+        ...style,
+        display: "flex",
+        alignItems: "baseline",
+        gap: "5px",
+      }}
+    >
+      <span style={{ flexShrink: 0, fontWeight: 700 }}>-</span>
+      <div style={{ flex: 1, textAlign: "justify" }}>{content}</div>
+    </div>
+  );
+}
+
 /**
  * ExperienceDecisionDocument — Official Printable A4 "مقرر تعويض الخبرة المهنية"
- * Strictly calibrated to fit on 1 single A4 page even when all 4 dynamic recitals are active.
+ * Pure #000000 ink, YYYY/MM/DD dates, collision-free inline bidi isolation,
+ * and clean 2-line vertical stacking when prior experience exists.
  */
 export default function ExperienceDecisionDocument({
   employeeId,
@@ -46,6 +158,9 @@ export default function ExperienceDecisionDocument({
   issueDate = "",
   effectiveDate = "",
   years = 0,
+  instRate = 1.4,
+  priorYears = 0,
+  priorRate = 0.7,
   extraPercent = 0,
   targetDirectorTitle = "",
   // 4 Dynamic Career Recitals
@@ -67,7 +182,13 @@ export default function ExperienceDecisionDocument({
   nsDecDate = "",
 }) {
   const g = getOfficialGenderPhrasing(gender);
-  const calc = computeExperienceAllowance(years, extraPercent, 1.4);
+  const calc = computeDetailedExperienceAllowance({
+    years,
+    instRate,
+    priorYears,
+    priorRate,
+    extraPercent,
+  });
 
   const activeDynamicCount = [
     includeTemp,
@@ -76,36 +197,75 @@ export default function ExperienceDecisionDocument({
     includeNationalService,
   ].filter(Boolean).length;
 
-  const isDense = activeDynamicCount >= 3;
-  const bodyFontSize = isDense ? "11.5pt" : "12.2pt";
-  const bodyLineHeight = isDense ? "1.46" : "1.56";
-  const recitalMarginBottom = isDense ? "3.5px" : "5px";
+  const isDense = activeDynamicCount >= 3 || (activeDynamicCount >= 2 && calc.hasPrior);
+  const bodyFontSize = isDense ? "12pt" : "12.8pt";
+  const bodyLineHeight = isDense ? "1.45" : "1.55";
+  const recitalMarginBottom = isDense ? "3px" : "4.5px";
 
   const displayRefNum = String(refNumber || "").trim() || ".............";
   const displayYear = year || new Date().getFullYear();
 
-  const qrPayload = buildExperienceDecisionQrPayload({
-    refNumber: String(refNumber || "").trim(),
-    year: displayYear,
-    employeeId,
-    fullName,
-    jobTitle,
-    years: calc.years,
-    totalPercentStr: calc.totalStr,
-    effectiveDate,
-  });
+  const cleanRefForQr = String(refNumber || "").trim() || "-";
+  const qrPayload = [
+    "مقرر تعويض الخبرة المهنية",
+    `المرجع: ${cleanRefForQr}/م.ج.أ.و.ش/${displayYear}`,
+    `الموظف: ${String(fullName || "").trim() || "-"}`,
+    `الرتبة: ${String(jobTitle || "").trim() || "-"}`,
+    `الأقدمية: ${calc.totalYears} سنة (${calc.totalAmountStr} %)`,
+    `تاريخ السريان: ${formatOfficialDateYMD(effectiveDate, "-")}`,
+    `تاريخ التحرير: ${formatOfficialDateYMD(issueDate, "-")}`,
+  ].join("\n");
 
   const qrRefCode = generateOfficialRefCode("EX", employeeId, refNumber, displayYear);
 
   const recitalStyle = {
     margin: `0 0 ${recitalMarginBottom} 0`,
-    paddingRight: "14px",
-    textIndent: "-14px",
-    textAlign: "justify",
     fontSize: bodyFontSize,
     lineHeight: bodyLineHeight,
-    color: "#111827",
+    color: "#000000",
   };
+
+  const fixedRecitals = [
+    <>
+      بمقتضى الأمر رقم <BidiSpan bold={false}>06-03</BidiSpan> المؤرخ في{" "}
+      <BidiSpan bold={false}>19</BidiSpan> جمادى الثانية عام{" "}
+      <BidiSpan bold={false}>1427</BidiSpan> الموافق{" "}
+      <BidiSpan bold={false}>15</BidiSpan> جويلية سنة{" "}
+      <BidiSpan bold={false}>2006</BidiSpan> والمتضمن القانون الأساسي العام للوظيفة
+      العمومية، المتمم،
+    </>,
+    <>
+      وبمقتضى المرسوم الرئاسي رقم <BidiSpan bold={false}>07-304</BidiSpan> المؤرخ في{" "}
+      <BidiSpan bold={false}>17</BidiSpan> رمضان عام{" "}
+      <BidiSpan bold={false}>1428</BidiSpan> الموافق{" "}
+      <BidiSpan bold={false}>29</BidiSpan> سبتمبر سنة{" "}
+      <BidiSpan bold={false}>2007</BidiSpan> الذي يحدد الشبكة الاستدلالية لمرتبات
+      الموظفين ونظام دفع رواتبهم، المعدل والمتمم،
+    </>,
+    <>
+      وبمقتضى المرسوم الرئاسي رقم <BidiSpan bold={false}>07-308</BidiSpan> المؤرخ في{" "}
+      <BidiSpan bold={false}>17</BidiSpan> رمضان عام{" "}
+      <BidiSpan bold={false}>1428</BidiSpan> الموافق{" "}
+      <BidiSpan bold={false}>29</BidiSpan> سبتمبر سنة{" "}
+      <BidiSpan bold={false}>2007</BidiSpan> الذي يحدد كيفيات توظيف الأعوان المتعاقدين
+      وحقوقهم وواجباتهم والعناصر المشكلة لرواتبهم والقواعد المتعلقة بتسييرهم وكذا
+      النظام التأديبي المطبق عليهم، المعدل والمتمم،
+    </>,
+    <>
+      وبمقتضى المرسوم التنفيذي رقم <BidiSpan bold={false}>90-99</BidiSpan> المؤرخ في
+      أول رمضان عام <BidiSpan bold={false}>1410</BidiSpan> الموافق{" "}
+      <BidiSpan bold={false}>27</BidiSpan> مارس سنة{" "}
+      <BidiSpan bold={false}>1990</BidiSpan> المتعلق بسلطة التعيين والتسيير الإداري،
+      بالنسبة للموظفين وأعوان الإدارة المركزية والولايات والبلديات والمؤسسات العمومية
+      ذات الطابع الإداري،
+    </>,
+    <>
+      وبمقتضى المرسوم التنفيذي رقم <BidiSpan bold={false}>21-393</BidiSpan> المؤرخ في{" "}
+      <BidiSpan bold={false}>18</BidiSpan> أكتوبر سنة{" "}
+      <BidiSpan bold={false}>2021</BidiSpan>، يحدد تنظيم المصالح الخارجية للمديرية
+      العامة للأملاك الوطنية وصلاحياتها،
+    </>,
+  ];
 
   return (
     <div
@@ -119,7 +279,7 @@ export default function ExperienceDecisionDocument({
         color: "#000000",
         padding: isDense ? "10mm 15mm 10mm 15mm" : "12mm 16mm 12mm 16mm",
         boxSizing: "border-box",
-        fontFamily: '"Amiri", "Traditional Arabic", Arial, sans-serif',
+        fontFamily: '"Traditional Arabic", "Amiri", "Times New Roman", serif',
         overflow: "hidden",
         position: "relative",
       }}
@@ -128,9 +288,10 @@ export default function ExperienceDecisionDocument({
       <div
         style={{
           textAlign: "center",
-          fontSize: "13.5pt",
-          fontWeight: "bold",
+          fontSize: "14.5pt",
+          fontWeight: 700,
           marginBottom: isDense ? "4px" : "6px",
+          color: "#000000",
         }}
       >
         الجمهورية الجزائرية الديمقراطية الشعبية
@@ -153,18 +314,21 @@ export default function ExperienceDecisionDocument({
           dir="rtl"
           style={{
             textAlign: "right",
-            fontSize: "12pt",
-            fontWeight: "bold",
-            lineHeight: "1.42",
+            fontSize: "12.5pt",
+            fontWeight: 700,
+            lineHeight: "1.4",
+            color: "#000000",
           }}
         >
           <div>وزارة المالية</div>
           <div>المديرية العامة للأملاك الوطنية</div>
           <div>المديرية الجهوية للأملاك الوطنية بالشلف</div>
           <div>المديرية الفرعية للإدارة العامة</div>
-          <div style={{ marginTop: "4px", fontSize: "11.5pt" }}>
-            رقم: <LtrInline>{displayRefNum}</LtrInline> / م.ج.أ.و.ش /{" "}
-            <LtrInline>{displayYear}</LtrInline>
+          <div style={{ marginTop: "4px", fontSize: "12pt" }}>
+            {"رقم: "}
+            <BidiSpan>{displayRefNum}</BidiSpan>
+            {" / م.ج.أ.و.ش / "}
+            <BidiSpan>{displayYear}</BidiSpan>
           </div>
         </div>
       </div>
@@ -173,8 +337,8 @@ export default function ExperienceDecisionDocument({
       <div
         style={{
           textAlign: "center",
-          fontSize: "16.5pt",
-          fontWeight: "bold",
+          fontSize: "17.5pt",
+          fontWeight: 700,
           margin: isDense ? "4px 0 8px" : "6px 0 10px",
           color: "#000000",
         }}
@@ -185,9 +349,9 @@ export default function ExperienceDecisionDocument({
       {/* ══════════════ OPENING AUTHORITY ══════════════ */}
       <div
         style={{
-          fontSize: "13.5pt",
-          fontWeight: "bold",
-          marginBottom: isDense ? "5px" : "7px",
+          fontSize: "14pt",
+          fontWeight: 700,
+          marginBottom: isDense ? "4px" : "6px",
           color: "#000000",
         }}
       >
@@ -195,64 +359,84 @@ export default function ExperienceDecisionDocument({
       </div>
 
       {/* ══════════════ 5 FIXED LEGAL RECITALS ══════════════ */}
-      {FIXED_LEGAL_RECITALS.map((text, idx) => (
-        <p key={idx} style={recitalStyle}>
-          - {text}
-        </p>
-      ))}
+      {fixedRecitals.map((content, idx) =>
+        renderRecitalRow(`fixed-${idx}`, content, recitalStyle)
+      )}
 
       {/* ══════════════ 4 DYNAMIC CAREER RECITALS ══════════════ */}
-      {includeTemp && (
-        <p style={recitalStyle}>
-          - وبناءً على المقرر رقم{" "}
-          <LtrInline>{tempDecNum || "........"}</LtrInline> المؤرخ في{" "}
-          <LtrInline>{formatOfficialDate(tempDecDate)}</LtrInline> المتضمن توظيف{" "}
-          {g.title}: <strong>{fullName || "................"}</strong> بصفة عون
-          مؤقت في منصب شغل <strong>{jobTitle || "................"}</strong>،
-          ابتداءً من تاريخ{" "}
-          <LtrInline>{formatOfficialDate(tempStartDate)}</LtrInline>،
-        </p>
-      )}
+      {includeTemp &&
+        renderRecitalRow(
+          "dyn-temp",
+          <>
+            {"وبناءً على المقرر رقم "}
+            <BidiSpan>{String(tempDecNum || "").trim() || "........"}</BidiSpan>
+            {" المؤرخ في "}
+            <BidiSpan>{formatDocDateYMD(tempDecDate)}</BidiSpan>
+            {` المتضمن توظيف ${g.title}: `}
+            <strong>{fullName || "................"}</strong>
+            {" بصفة عون مؤقت في منصب شغل "}
+            <strong>{jobTitle || "................"}</strong>
+            {"، ابتداءً من تاريخ "}
+            <BidiSpan>{formatDocDateYMD(tempStartDate)}</BidiSpan>
+            {"،"}
+          </>,
+          recitalStyle
+        )}
 
-      {includeContract && (
-        <p style={recitalStyle}>
-          - وبناءً على عقد عمل رقم{" "}
-          <LtrInline>{contractNum || "........"}</LtrInline> المؤرخ في{" "}
-          <LtrInline>{formatOfficialDate(contractDate)}</LtrInline> المتضمن توظيف{" "}
-          {g.concerned} في منصب شغل{" "}
-          <strong>{jobTitle || "................"}</strong> غير محدد المدة بالتوقيت{" "}
-          {contractSchedule || "الكامل"}، ابتداءً من تاريخ{" "}
-          <LtrInline>{formatOfficialDate(contractStartDate)}</LtrInline>،
-        </p>
-      )}
+      {includeContract &&
+        renderRecitalRow(
+          "dyn-contract",
+          <>
+            {"وبناءً على عقد عمل رقم "}
+            <BidiSpan>{String(contractNum || "").trim() || "........"}</BidiSpan>
+            {" المؤرخ في "}
+            <BidiSpan>{formatDocDateYMD(contractDate)}</BidiSpan>
+            {` المتضمن توظيف ${g.concerned} في منصب شغل `}
+            <strong>{jobTitle || "................"}</strong>
+            {` غير محدد المدة بالتوقيت ${contractSchedule || "الكامل"}، ابتداءً من تاريخ `}
+            <BidiSpan>{formatDocDateYMD(contractStartDate)}</BidiSpan>
+            {"،"}
+          </>,
+          recitalStyle
+        )}
 
-      {includePrevDecision && (
-        <p style={recitalStyle}>
-          - وبناءً على مقرر تعويض الخبرة المهنية رقم{" "}
-          <LtrInline>{prevDecNum || "........"}</LtrInline> المؤرخ في{" "}
-          <LtrInline>{formatOfficialDate(prevDecDate)}</LtrInline> الخاص{" "}
-          {g.concernedWithBi} ابتداءً من{" "}
-          <LtrInline>{formatOfficialDate(prevEffectiveDate)}</LtrInline>،
-        </p>
-      )}
+      {includePrevDecision &&
+        renderRecitalRow(
+          "dyn-prev",
+          <>
+            {"وبناءً على مقرر تعويض الخبرة المهنية رقم "}
+            <BidiSpan>{String(prevDecNum || "").trim() || "........"}</BidiSpan>
+            {" المؤرخ في "}
+            <BidiSpan>{formatDocDateYMD(prevDecDate)}</BidiSpan>
+            {` الخاص ${g.concernedWithBi} ابتداءً من `}
+            <BidiSpan>{formatDocDateYMD(prevEffectiveDate)}</BidiSpan>
+            {"،"}
+          </>,
+          recitalStyle
+        )}
 
-      {includeNationalService && (
-        <p style={recitalStyle}>
-          - وبناءً على مقرر رقم{" "}
-          <LtrInline>{nsDecNum || "........"}</LtrInline> المؤرخ في{" "}
-          <LtrInline>{formatOfficialDate(nsDecDate)}</LtrInline> المتضمن استفادة{" "}
-          {g.concerned} من تثبيت فترات الخدمة الوطنية والاستبقاء في منصب شغل{" "}
-          <strong>{jobTitle || "................"}</strong>،
-        </p>
-      )}
+      {includeNationalService &&
+        renderRecitalRow(
+          "dyn-ns",
+          <>
+            {"وبناءً على مقرر رقم "}
+            <BidiSpan>{String(nsDecNum || "").trim() || "........"}</BidiSpan>
+            {" المؤرخ في "}
+            <BidiSpan>{formatDocDateYMD(nsDecDate)}</BidiSpan>
+            {` المتضمن استفادة ${g.concerned} من تثبيت فترات الخدمة الوطنية والاستبقاء في منصب شغل `}
+            <strong>{jobTitle || "................"}</strong>
+            {"،"}
+          </>,
+          recitalStyle
+        )}
 
       {/* ══════════════ PROPOSAL LINE ══════════════ */}
       <div
         style={{
           textAlign: "center",
-          fontWeight: "bold",
-          fontSize: isDense ? "12.8pt" : "13.5pt",
-          margin: isDense ? "8px 0 8px" : "10px 0 10px",
+          fontWeight: 700,
+          fontSize: isDense ? "13pt" : "14pt",
+          margin: isDense ? "6px 0 6px" : "9px 0 9px",
           color: "#000000",
         }}
       >
@@ -262,62 +446,113 @@ export default function ExperienceDecisionDocument({
       {/* ══════════════ ARTICLE 1 ══════════════ */}
       <div
         style={{
-          fontSize: isDense ? "12pt" : "12.8pt",
-          lineHeight: isDense ? "1.55" : "1.65",
+          fontSize: isDense ? "12.2pt" : "13.2pt",
+          lineHeight: isDense ? "1.5" : "1.6",
           textAlign: "justify",
           marginBottom: isDense ? "6px" : "9px",
+          color: "#000000",
         }}
       >
         <strong>المادة الأولى:</strong> {g.benefits} {g.title}{" "}
         <strong>{fullName || "................"}</strong>، {g.asRole}{" "}
         <strong>{jobTitle || "................"}</strong> لدى{" "}
-        <strong>{directorate || "المديرية الجهوية للأملاك الوطنية بالشلف"}</strong>،
-        من تعويض الخبرة المهنية كما يلي:
-        <div
-          style={{
-            textAlign: "center",
-            fontWeight: "bold",
-            fontSize: isDense ? "12.5pt" : "13.2pt",
-            marginTop: isDense ? "4px" : "6px",
-            color: "#000000",
-          }}
-        >
-          -{" "}
-          <span
+        <strong>
+          {directorate || "المديرية الجهوية للأملاك الوطنية بالشلف"}
+        </strong>
+        ، من تعويض الخبرة المهنية كما يلي:
+
+        {calc.hasPrior ? (
+          <div
             dir="rtl"
             style={{
-              display: "inline-block",
-              unicodeBidi: "isolate",
+              marginTop: isDense ? "4px" : "6px",
+              paddingRight: "22px",
+              fontWeight: 700,
+              fontSize: isDense ? "12.4pt" : "13.2pt",
+              lineHeight: isDense ? "1.5" : "1.6",
+              color: "#000000",
+              display: "flex",
+              flexDirection: "column",
+              gap: "2px",
             }}
           >
-            (<LtrInline>{calc.years}</LtrInline> سنة ×{" "}
-            <LtrInline>{calc.rateStr}%</LtrInline>)
-            {calc.hasExtra ? (
-              <>
-                {" "}
-                + <LtrInline>{calc.extraStr}%</LtrInline>
-              </>
-            ) : null}{" "}
-            = <LtrInline>{calc.totalStr}%</LtrInline>
-          </span>
-        </div>
+            {/* 1. السطر الأول: تعويض الخبرة المهنية السابقة */}
+            <div>
+              {"- الخبرة المهنية السابقة: "}
+              {calc.hasPriorYears ? (
+                <>
+                  <BidiSpan>{calc.priorYearsStr}</BidiSpan>
+                  {` ${calc.priorYearsUnit} × `}
+                  <BidiSpan>{calc.priorRateStr}</BidiSpan>
+                  {" % = "}
+                  <BidiSpan>{calc.priorAmountStr}</BidiSpan>
+                  {" %"}
+                </>
+              ) : (
+                <>
+                  <BidiSpan>{calc.priorAmountStr}</BidiSpan>
+                  {" %"}
+                </>
+              )}
+            </div>
+
+            {/* 2. السطر الثاني مباشرة: التعويض الصادر من مؤسستنا */}
+            <div>
+              {"- الخبرة المهنية بالمؤسسة: "}
+              <BidiSpan>{calc.instYearsStr}</BidiSpan>
+              {` ${calc.instYearsUnit} × `}
+              <BidiSpan>{calc.instRateStr}</BidiSpan>
+              {" % = "}
+              <BidiSpan>{calc.instAmountStr}</BidiSpan>
+              {" %"}
+            </div>
+
+            {/* 3. السطر الثالث: النسبة الإجمالية */}
+            <div>
+              {"- بنسبة إجمالية قدرها: "}
+              <BidiSpan>{calc.totalAmountStr}</BidiSpan>
+              {" %"}
+            </div>
+          </div>
+        ) : (
+          <div
+            dir="rtl"
+            style={{
+              textAlign: "center",
+              fontWeight: 700,
+              fontSize: isDense ? "12.8pt" : "13.6pt",
+              marginTop: isDense ? "4px" : "6px",
+              color: "#000000",
+            }}
+          >
+            {"- "}
+            <BidiSpan>{calc.instYearsStr}</BidiSpan>
+            {` ${calc.instYearsUnit} × `}
+            <BidiSpan>{calc.instRateStr}</BidiSpan>
+            {" % = "}
+            <BidiSpan>{calc.instAmountStr}</BidiSpan>
+            {" %"}
+          </div>
+        )}
       </div>
 
       {/* ══════════════ ARTICLE 02 ══════════════ */}
       <div
         style={{
-          fontSize: isDense ? "12pt" : "12.8pt",
-          lineHeight: isDense ? "1.55" : "1.65",
+          fontSize: isDense ? "12.2pt" : "13.2pt",
+          lineHeight: isDense ? "1.5" : "1.6",
           textAlign: "justify",
-          marginBottom: isDense ? "12px" : "18px",
+          marginBottom: isDense ? "10px" : "16px",
+          color: "#000000",
         }}
       >
         <strong>المادة 02:</strong> يكلف السيدان المدير الفرعي للإدارة العامة و
         <strong>
           {targetDirectorTitle || "مدير أملاك الدولة لولاية الشلف"}
         </strong>
-        ، كل حسب اختصاصه، بتنفيذ هذا المقرر الذي يسري مفعوله ابتداءً من{" "}
-        <LtrInline>{formatOfficialDate(effectiveDate)}</LtrInline>.
+        {"، كل حسب اختصاصه، بتنفيذ هذا المقرر الذي يسري مفعوله ابتداءً من "}
+        <BidiSpan>{formatDocDateYMD(effectiveDate)}</BidiSpan>
+        {"."}
       </div>
 
       {/* ══════════════ FOOTER / SIGNATURE DATE ══════════════ */}
@@ -326,19 +561,19 @@ export default function ExperienceDecisionDocument({
           display: "flex",
           justifyContent: "flex-end",
           paddingLeft: "18mm",
-          marginTop: isDense ? "10px" : "16px",
+          marginTop: isDense ? "8px" : "14px",
         }}
       >
-        <div style={{ width: "240px", textAlign: "center" }}>
-          <div style={{ fontSize: "12.8pt", fontWeight: "bold", color: "#000000" }}>
-            حرر بالشلف، في{" "}
+        <div style={{ width: "250px", textAlign: "center" }}>
+          <div style={{ fontSize: "13.2pt", fontWeight: 700, color: "#000000" }}>
+            {"حرر بالشلف، في "}
             {issueDate ? (
-              <LtrInline>{formatOfficialDate(issueDate)}</LtrInline>
+              <BidiSpan>{formatDocDateYMD(issueDate)}</BidiSpan>
             ) : (
-              "..................."
+              "....../....../......"
             )}
           </div>
-          <div style={{ height: isDense ? "14mm" : "20mm" }} />
+          <div style={{ height: isDense ? "13mm" : "19mm" }} />
         </div>
       </div>
     </div>
