@@ -6,11 +6,7 @@ import {
   generateOfficialRefCode,
 } from "./officialDocumentUtils";
 
-/**
- * Pure inline bidi isolator for numbers, decree codes, references, and YYYY/MM/DD dates.
- * Uses display:inline + textIndent:0 + inherited serif font so digits NEVER shift or collide
- * with adjacent Arabic words inside justified paragraphs.
- */
+
 const BidiSpan = ({ children, bold = true }) => (
   <span
     dir="ltr"
