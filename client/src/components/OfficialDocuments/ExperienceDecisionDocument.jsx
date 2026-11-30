@@ -29,6 +29,25 @@ const BidiSpan = ({ children, bold = true }) => (
   </span>
 );
 
+const DecreeNumber = ({ year, number }) => (
+  <span
+    dir="rtl"
+    style={{
+      display: "inline",
+      unicodeBidi: "isolate",
+      whiteSpace: "nowrap",
+      textIndent: "0",
+      fontFamily: "inherit",
+      fontWeight: 400,
+      color: "#000000",
+    }}
+  >
+    <span dir="ltr" style={{ unicodeBidi: "isolate" }}>{year}</span>
+    {"\u200F-\u200F"}
+    <span dir="ltr" style={{ unicodeBidi: "isolate" }}>{number}</span>
+  </span>
+);
+
 export function formatExpDecimal(value) {
   const num = Number(value);
   if (!Number.isFinite(num)) return "0";
@@ -227,7 +246,7 @@ export default function ExperienceDecisionDocument({
 
   const fixedRecitals = [
     <>
-      بمقتضى الأمر رقم <BidiSpan bold={false}>06-03</BidiSpan> المؤرخ في{" "}
+      بمقتضى الأمر رقم <DecreeNumber year="06" number="03" /> المؤرخ في{" "}
       <BidiSpan bold={false}>19</BidiSpan> جمادى الثانية عام{" "}
       <BidiSpan bold={false}>1427</BidiSpan> الموافق{" "}
       <BidiSpan bold={false}>15</BidiSpan> جويلية سنة{" "}
@@ -235,7 +254,7 @@ export default function ExperienceDecisionDocument({
       العمومية، المتمم،
     </>,
     <>
-      وبمقتضى المرسوم الرئاسي رقم <BidiSpan bold={false}>07-304</BidiSpan> المؤرخ في{" "}
+      وبمقتضى المرسوم الرئاسي رقم <DecreeNumber year="07" number="304" /> المؤرخ في{" "}
       <BidiSpan bold={false}>17</BidiSpan> رمضان عام{" "}
       <BidiSpan bold={false}>1428</BidiSpan> الموافق{" "}
       <BidiSpan bold={false}>29</BidiSpan> سبتمبر سنة{" "}
@@ -243,7 +262,7 @@ export default function ExperienceDecisionDocument({
       الموظفين ونظام دفع رواتبهم، المعدل والمتمم،
     </>,
     <>
-      وبمقتضى المرسوم الرئاسي رقم <BidiSpan bold={false}>07-308</BidiSpan> المؤرخ في{" "}
+      وبمقتضى المرسوم الرئاسي رقم <DecreeNumber year="07" number="308" /> المؤرخ في{" "}
       <BidiSpan bold={false}>17</BidiSpan> رمضان عام{" "}
       <BidiSpan bold={false}>1428</BidiSpan> الموافق{" "}
       <BidiSpan bold={false}>29</BidiSpan> سبتمبر سنة{" "}
@@ -252,7 +271,7 @@ export default function ExperienceDecisionDocument({
       النظام التأديبي المطبق عليهم، المعدل والمتمم،
     </>,
     <>
-      وبمقتضى المرسوم التنفيذي رقم <BidiSpan bold={false}>90-99</BidiSpan> المؤرخ في
+      وبمقتضى المرسوم التنفيذي رقم <DecreeNumber year="90" number="99" /> المؤرخ في
       أول رمضان عام <BidiSpan bold={false}>1410</BidiSpan> الموافق{" "}
       <BidiSpan bold={false}>27</BidiSpan> مارس سنة{" "}
       <BidiSpan bold={false}>1990</BidiSpan> المتعلق بسلطة التعيين والتسيير الإداري،
@@ -260,7 +279,7 @@ export default function ExperienceDecisionDocument({
       ذات الطابع الإداري،
     </>,
     <>
-      وبمقتضى المرسوم التنفيذي رقم <BidiSpan bold={false}>21-393</BidiSpan> المؤرخ في{" "}
+      وبمقتضى المرسوم التنفيذي رقم <DecreeNumber year="21" number="393" /> المؤرخ في{" "}
       <BidiSpan bold={false}>18</BidiSpan> أكتوبر سنة{" "}
       <BidiSpan bold={false}>2021</BidiSpan>، يحدد تنظيم المصالح الخارجية للمديرية
       العامة للأملاك الوطنية وصلاحياتها،
