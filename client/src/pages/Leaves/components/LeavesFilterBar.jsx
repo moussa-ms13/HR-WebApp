@@ -218,7 +218,7 @@ export default function LeavesFilterBar({
           </>
         )}
 
-        {/* Compact Year Stepper & Direct Input Control (< 2026 >) */}
+        {/* Compact Year Stepper & Direct Input Control (RTL: > = Previous Year, < = Next Year) */}
         {setYearFilter && (
           <>
             <div className="h-4 w-px bg-gray-200 ml-2" />
@@ -230,9 +230,9 @@ export default function LeavesFilterBar({
                     ? 'bg-emerald-50/60 border-emerald-300 text-emerald-900 shadow-xs ring-1 ring-emerald-200/50'
                     : 'bg-white border-gray-200 hover:border-gray-300 text-gray-700 shadow-xs'
                 }`}
-                dir="ltr"
+                dir="rtl"
               >
-                {/* Left Button (< / Previous Year) */}
+                {/* Right Button (> / Previous Year in RTL, matching pagination السابق >) */}
                 <button
                   type="button"
                   id="year-stepper-prev"
@@ -241,13 +241,14 @@ export default function LeavesFilterBar({
                   onClick={handlePrevYear}
                   className="w-6 h-7 flex items-center justify-center rounded text-gray-500 hover:text-gray-800 hover:bg-gray-100 transition-colors cursor-pointer"
                 >
-                  <ChevronLeft size={14} />
+                  <ChevronRight size={14} />
                 </button>
 
                 {/* Center Editable Input */}
                 <input
                   type="text"
                   id="year-stepper-input"
+                  dir="ltr"
                   inputMode="numeric"
                   maxLength={4}
                   value={localYear}
@@ -258,7 +259,7 @@ export default function LeavesFilterBar({
                   className="w-12 text-center font-bold text-xs bg-transparent focus:outline-none text-slate-800 placeholder:text-gray-400 placeholder:font-normal selection:bg-emerald-100"
                 />
 
-                {/* Right Button (> / Next Year) */}
+                {/* Left Button (< / Next Year in RTL, matching pagination < التالي) */}
                 <button
                   type="button"
                   id="year-stepper-next"
@@ -267,7 +268,7 @@ export default function LeavesFilterBar({
                   onClick={handleNextYear}
                   className="w-6 h-7 flex items-center justify-center rounded text-gray-500 hover:text-gray-800 hover:bg-gray-100 transition-colors cursor-pointer"
                 >
-                  <ChevronRight size={14} />
+                  <ChevronLeft size={14} />
                 </button>
 
                 {/* Clear (×) Button */}
@@ -278,7 +279,7 @@ export default function LeavesFilterBar({
                     title="عرض الكل (إلغاء التصفية)"
                     aria-label="إلغاء تصفية السنة"
                     onClick={handleClearYear}
-                    className="ml-0.5 w-5 h-5 flex items-center justify-center rounded-full text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                    className="mr-0.5 w-5 h-5 flex items-center justify-center rounded-full text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
                   >
                     <X size={12} />
                   </button>
