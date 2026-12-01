@@ -20,6 +20,7 @@ const {
   resolveStatutoryStatus,
 } = require("./employees/employeeHelpers");
 const {
+  getJobTitlesMap,
   listEmployees,
   searchEmployees,
 } = require("./employees/employeeQueryBuilder");
@@ -109,10 +110,8 @@ class EmployeesService {
     const jobTitleId = Number(data.JobTitleId) || 0;
     let employeeStatus = resolveStatutoryStatus("", data.EmployeeStatus || "مرسم");
     if (jobTitleId > 0) {
-      const jobTitle = await prisma.jobTitles.findUnique({
-        where: { Id: jobTitleId },
-        select: { EmploymentCategory: true },
-      });
+      const jobMap = await getJobTitlesMap();
+      const jobTitle = jobMap[jobTitleId];
       if (jobTitle?.EmploymentCategory) {
         employeeStatus = resolveStatutoryStatus(jobTitle.EmploymentCategory, employeeStatus);
       }
@@ -173,7 +172,7 @@ class EmployeesService {
       ipAddress: requestingUser.ipAddress,
     });
 
-    CacheService.invalidateEmployeeEcosystem();
+    await CacheService.invalidateEmployeeEcosystem({ employeeId: employee.Id });
     return employee;
   }
 
@@ -197,10 +196,8 @@ class EmployeesService {
     const targetJobTitleId = data.JobTitleId !== undefined ? Number(data.JobTitleId) : existing.JobTitleId;
     let targetEmployeeStatus = resolveStatutoryStatus("", data.EmployeeStatus ?? existing.EmployeeStatus ?? "مرسم");
     if (targetJobTitleId > 0) {
-      const jobTitle = await prisma.jobTitles.findUnique({
-        where: { Id: targetJobTitleId },
-        select: { EmploymentCategory: true },
-      });
+      const jobMap = await getJobTitlesMap();
+      const jobTitle = jobMap[targetJobTitleId];
       if (jobTitle?.EmploymentCategory) {
         targetEmployeeStatus = resolveStatutoryStatus(jobTitle.EmploymentCategory, targetEmployeeStatus);
       }
@@ -270,7 +267,7 @@ class EmployeesService {
       ipAddress: requestingUser.ipAddress,
     });
 
-    CacheService.invalidateEmployeeEcosystem();
+    await CacheService.invalidateEmployeeEcosystem({ employeeId: employee.Id });
     return employee;
   }
 
@@ -309,7 +306,7 @@ class EmployeesService {
       ipAddress: requestingUser.ipAddress,
     });
 
-    CacheService.invalidateEmployeeEcosystem();
+    await CacheService.invalidateEmployeeEcosystem({ deletedEmployeeId: id });
     return { message: "Employee deleted successfully." };
   }
 
@@ -336,7 +333,7 @@ class EmployeesService {
       ipAddress: requestingUser.ipAddress,
     });
 
-    CacheService.invalidateEmployeeEcosystem();
+    await CacheService.invalidateEmployeeEcosystem({ employeeId });
     return { ProfileImagePath: relativePath };
   }
 }

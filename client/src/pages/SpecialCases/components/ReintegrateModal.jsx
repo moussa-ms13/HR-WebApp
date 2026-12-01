@@ -44,8 +44,8 @@ export default function ReintegrateModal({
       });
 
       if (employeeId) {
-        await refreshSpecialCases(employeeId);
-        await refreshEmployees(employeeId);
+        refreshSpecialCases(employeeId);
+        refreshEmployees(employeeId);
       }
 
       toast.success('تم إنهاء الحالة وإعادة إدماج الموظف بنجاح');

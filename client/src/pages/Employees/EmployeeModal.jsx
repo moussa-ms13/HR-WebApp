@@ -312,8 +312,8 @@ const EmployeeModal = ({ isOpen, onClose, employee, onSuccess }) => {
         await EmployeeService.uploadProfileImage(savedEmployeeId, imgData);
       }
 
-      // Invalidate all related employee and dashboard SWR caches
-      await refreshEmployees(savedEmployeeId);
+      // Invalidate related employee and dashboard SWR caches non-blockingly so modal closes instantly
+      refreshEmployees(savedEmployeeId);
 
       if (typeof onSuccess === 'function') {
         await onSuccess(savedEmployeeId);

@@ -109,19 +109,21 @@ class SpecialCasesService {
       ipAddress: requestingUser.ipAddress,
     });
 
-    CacheService.invalidateEmployeeEcosystem();
+    await CacheService.invalidateEmployeeEcosystem({ employeeId });
     return record;
   }
 
   static async update(employeeId, caseId, data, requestingUser) {
-    const employee = await prisma.employees.findUnique({
-      where: { Id: employeeId },
-      select: EMPLOYEE_ACCESS_SELECT,
-    });
+    const [employee, existing] = await Promise.all([
+      prisma.employees.findUnique({
+        where: { Id: employeeId },
+        select: EMPLOYEE_ACCESS_SELECT,
+      }),
+      prisma.specialCases.findUnique({ where: { Id: caseId } }),
+    ]);
     if (!employee) throw ApiError.notFound(`Employee ${employeeId} not found.`);
     assertProvinceAccess(employee.Province, requestingUser);
 
-    const existing = await prisma.specialCases.findUnique({ where: { Id: caseId } });
     if (!existing || existing.EmployeesId !== employeeId) {
       throw ApiError.notFound(`SpecialCase ${caseId} not found for employee ${employeeId}.`);
     }
@@ -187,19 +189,21 @@ class SpecialCasesService {
       ipAddress: requestingUser.ipAddress,
     });
 
-    CacheService.invalidateEmployeeEcosystem();
+    await CacheService.invalidateEmployeeEcosystem({ employeeId });
     return record;
   }
 
   static async delete(employeeId, caseId, requestingUser) {
-    const employee = await prisma.employees.findUnique({
-      where: { Id: employeeId },
-      select: EMPLOYEE_ACCESS_SELECT,
-    });
+    const [employee, existing] = await Promise.all([
+      prisma.employees.findUnique({
+        where: { Id: employeeId },
+        select: EMPLOYEE_ACCESS_SELECT,
+      }),
+      prisma.specialCases.findUnique({ where: { Id: caseId } }),
+    ]);
     if (!employee) throw ApiError.notFound(`Employee ${employeeId} not found.`);
     assertProvinceAccess(employee.Province, requestingUser);
 
-    const existing = await prisma.specialCases.findUnique({ where: { Id: caseId } });
     if (!existing || existing.EmployeesId !== employeeId) {
       throw ApiError.notFound(`SpecialCase ${caseId} not found for employee ${employeeId}.`);
     }
@@ -223,19 +227,21 @@ class SpecialCasesService {
       ipAddress: requestingUser.ipAddress,
     });
 
-    CacheService.invalidateEmployeeEcosystem();
+    await CacheService.invalidateEmployeeEcosystem({ employeeId });
     return { message: "Special case deleted successfully." };
   }
 
   static async endCase(employeeId, caseId, data = {}, requestingUser) {
-    const employee = await prisma.employees.findUnique({
-      where: { Id: employeeId },
-      select: EMPLOYEE_ACCESS_SELECT,
-    });
+    const [employee, existing] = await Promise.all([
+      prisma.employees.findUnique({
+        where: { Id: employeeId },
+        select: EMPLOYEE_ACCESS_SELECT,
+      }),
+      prisma.specialCases.findUnique({ where: { Id: caseId } }),
+    ]);
     if (!employee) throw ApiError.notFound(`Employee ${employeeId} not found.`);
     assertProvinceAccess(employee.Province, requestingUser);
 
-    const existing = await prisma.specialCases.findUnique({ where: { Id: caseId } });
     if (!existing || existing.EmployeesId !== employeeId) {
       throw ApiError.notFound(`SpecialCase ${caseId} not found for employee ${employeeId}.`);
     }
@@ -268,7 +274,7 @@ class SpecialCasesService {
       ipAddress: requestingUser.ipAddress,
     });
 
-    CacheService.invalidateEmployeeEcosystem();
+    await CacheService.invalidateEmployeeEcosystem({ employeeId });
     return record;
   }
 }

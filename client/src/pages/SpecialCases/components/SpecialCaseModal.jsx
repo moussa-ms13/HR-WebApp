@@ -209,8 +209,8 @@ export default function SpecialCaseModal({
         toast.success('تم تسجيل الحالة الخاصة بنجاح');
       }
 
-      await refreshSpecialCases(targetEmployeeId);
-      await refreshEmployees(targetEmployeeId);
+      refreshSpecialCases(targetEmployeeId);
+      refreshEmployees(targetEmployeeId);
 
       onSuccess?.();
       onClose();

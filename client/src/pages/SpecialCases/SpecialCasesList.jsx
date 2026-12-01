@@ -1,15 +1,16 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from 'react';
 import useSWR from 'swr';
 import { useSearchParams, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { getAllowedProvinces, getMofatishiyat, getMohafathat } from '../../utils/constants';
 import SpecialCasesService from '../../services/specialCasesService';
-import SpecialCaseModal from './components/SpecialCaseModal';
-import ReintegrateModal from './components/ReintegrateModal';
 import LeavesFilterBar from '../Leaves/components/LeavesFilterBar';
 import ConfirmModal from '../../components/ui/ConfirmModal';
 import { useToast } from '../../components/ui/Toast';
 import { refreshSpecialCases, refreshEmployees } from '../../utils/cacheManager';
+
+const SpecialCaseModal = lazy(() => import('./components/SpecialCaseModal'));
+const ReintegrateModal = lazy(() => import('./components/ReintegrateModal'));
 import { DateText, normalizeEmbeddedDates } from '../../utils/dateUtils';
 import { formatEmployeeName } from '../../utils/employeeUtils';
 import {
@@ -197,17 +198,16 @@ export default function SpecialCasesList() {
     try {
       if (!employeeId) throw new Error('معرّف الموظف غير متوفر');
       await SpecialCasesService.delete(employeeId, caseId);
-      await refreshSpecialCases(employeeId);
-      await refreshEmployees(employeeId);
-      mutate();
+      refreshSpecialCases(employeeId);
+      refreshEmployees(employeeId);
       toast.success('تم حذف الحالة الخاصة بنجاح');
     } catch (err) {
       toast.error(err.response?.data?.message || err.message || 'حدث خطأ أثناء الحذف');
     }
   };
 
-  const handleModalSuccess = async () => {
-    mutate();
+  const handleModalSuccess = () => {
+    // Coalesced refresh is already dispatched by SpecialCaseModal / ReintegrateModal
   };
 
   const getRowBgStyles = (statusKey) => {
@@ -480,25 +480,29 @@ export default function SpecialCasesList() {
         </div>
       </div>
 
-      {isModalOpen && (
-        <SpecialCaseModal
-          isOpen={isModalOpen}
-          onClose={() => setIsModalOpen(false)}
-          record={selectedCase}
-          onSuccess={handleModalSuccess}
-        />
-      )}
+      {(isModalOpen || isReintegrateOpen) && (
+        <Suspense fallback={null}>
+          {isModalOpen && (
+            <SpecialCaseModal
+              isOpen={isModalOpen}
+              onClose={() => setIsModalOpen(false)}
+              record={selectedCase}
+              onSuccess={handleModalSuccess}
+            />
+          )}
 
-      {isReintegrateOpen && (
-        <ReintegrateModal
-          isOpen={isReintegrateOpen}
-          onClose={() => {
-            setIsReintegrateOpen(false);
-            setReintegrateCase(null);
-          }}
-          record={reintegrateCase}
-          onSuccess={handleModalSuccess}
-        />
+          {isReintegrateOpen && (
+            <ReintegrateModal
+              isOpen={isReintegrateOpen}
+              onClose={() => {
+                setIsReintegrateOpen(false);
+                setReintegrateCase(null);
+              }}
+              record={reintegrateCase}
+              onSuccess={handleModalSuccess}
+            />
+          )}
+        </Suspense>
       )}
 
       <ConfirmModal

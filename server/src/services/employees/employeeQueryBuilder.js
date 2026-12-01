@@ -50,10 +50,74 @@ async function getJobTitlesMap() {
   return map;
 }
 
+const DIRECTORY_SELECT = {
+  ...EMPLOYEE_LIST_SELECT,
+  NIN: true,
+  InstallationDate: true,
+  Degree: true,
+};
+
+function buildDirectoryEntry(emp, hasExit, jobMap) {
+  const jtEntry = emp.JobTitleId ? jobMap[emp.JobTitleId] : null;
+  const rankName = typeof jtEntry === "string" ? jtEntry : (jtEntry?.RankName || "");
+  const empCategory = typeof jtEntry === "object" && jtEntry ? (jtEntry.EmploymentCategory || "") : "";
+  const catLevel = typeof jtEntry === "object" && jtEntry ? (jtEntry.CategoryLevel || "") : "";
+
+  const jobTitleDto = emp.JobTitleId
+    ? {
+        Id: emp.JobTitleId,
+        RankName: rankName,
+        EmploymentCategory: empCategory,
+        Category: empCategory,
+      }
+    : null;
+
+  const listDto = {
+    Id: emp.Id,
+    Name: emp.Name,
+    LastName: emp.LastName,
+    LastNameFr: emp.LastNameFr,
+    NameFr: emp.NameFr,
+    Gender: emp.Gender,
+    Province: emp.Province,
+    Directorate: emp.Directorate,
+    EmployeeStatus: emp.EmployeeStatus,
+    AssignedPosition: emp.AssignedPosition,
+    IsProfileComplete: emp.IsProfileComplete,
+    ProfileImagePath: emp.ProfileImagePath,
+    JobTitleId: emp.JobTitleId,
+    CorpsType: emp.CorpsType,
+    JobTitle: jobTitleDto,
+    SpecialCases: [],
+  };
+
+  const searchBlob = normalizeSearchText(
+    `${emp.LastName || ""} ${emp.Name || ""} ${emp.LastNameFr || ""} ${emp.NameFr || ""} ${rankName} ${emp.AssignedPosition || ""}`
+  );
+
+  return {
+    Id: emp.Id,
+    idStr: String(emp.Id),
+    Province: emp.Province || "",
+    Directorate: emp.Directorate || "",
+    EmployeeStatus: emp.EmployeeStatus || "",
+    IsProfileComplete: Boolean(emp.IsProfileComplete),
+    NIN: emp.NIN || "",
+    ninLower: String(emp.NIN || "").toLowerCase(),
+    InstallationDate: emp.InstallationDate ? new Date(emp.InstallationDate).getTime() : 0,
+    Degree: Number(emp.Degree) || 0,
+    rankName,
+    empCategory,
+    catLevel,
+    hasExit: Boolean(hasExit),
+    searchBlob,
+    listDto,
+  };
+}
+
 /**
  * Loads and caches the lean directory index (~1.2 MB for ~1,724 employees).
- * Invalidated immediately on every Employee / SpecialCase / JobTitle / Career mutation
- * via CacheService.invalidateEmployeeEcosystem().
+ * Kept warm for 1 hour and surgically patched in < 2ms on single-employee mutations.
  */
 async function getEmployeeDirectoryIndex() {
   const cached = CacheService.get(DIRECTORY_CACHE_KEY);
@@ -67,12 +131,7 @@ async function getEmployeeDirectoryIndex() {
     try {
       const [employees, exitCases, jobMap] = await Promise.all([
         prisma.employees.findMany({
-          select: {
-            ...EMPLOYEE_LIST_SELECT,
-            NIN: true,
-            InstallationDate: true,
-            Degree: true,
-          },
+          select: DIRECTORY_SELECT,
           orderBy: { Id: "desc" },
         }),
         prisma.specialCases.findMany({
@@ -86,67 +145,11 @@ async function getEmployeeDirectoryIndex() {
       ]);
 
       const exitEmpIds = new Set(exitCases.map((c) => c.EmployeesId));
+      const indexed = employees.map((emp) =>
+        buildDirectoryEntry(emp, exitEmpIds.has(emp.Id), jobMap)
+      );
 
-      const indexed = employees.map((emp) => {
-        const jtEntry = emp.JobTitleId ? jobMap[emp.JobTitleId] : null;
-        const rankName = typeof jtEntry === "string" ? jtEntry : (jtEntry?.RankName || "");
-        const empCategory = typeof jtEntry === "object" && jtEntry ? (jtEntry.EmploymentCategory || "") : "";
-        const catLevel = typeof jtEntry === "object" && jtEntry ? (jtEntry.CategoryLevel || "") : "";
-
-        const jobTitleDto = emp.JobTitleId
-          ? {
-              Id: emp.JobTitleId,
-              RankName: rankName,
-              EmploymentCategory: empCategory,
-              Category: empCategory,
-            }
-          : null;
-
-        // Exact EMPLOYEE_LIST_SELECT DTO returned to clients
-        const listDto = {
-          Id: emp.Id,
-          Name: emp.Name,
-          LastName: emp.LastName,
-          LastNameFr: emp.LastNameFr,
-          NameFr: emp.NameFr,
-          Gender: emp.Gender,
-          Province: emp.Province,
-          Directorate: emp.Directorate,
-          EmployeeStatus: emp.EmployeeStatus,
-          AssignedPosition: emp.AssignedPosition,
-          IsProfileComplete: emp.IsProfileComplete,
-          ProfileImagePath: emp.ProfileImagePath,
-          JobTitleId: emp.JobTitleId,
-          CorpsType: emp.CorpsType,
-          JobTitle: jobTitleDto,
-          SpecialCases: [],
-        };
-
-        const searchBlob = normalizeSearchText(
-          `${emp.LastName || ""} ${emp.Name || ""} ${emp.LastNameFr || ""} ${emp.NameFr || ""} ${rankName} ${emp.AssignedPosition || ""}`
-        );
-
-        return {
-          Id: emp.Id,
-          idStr: String(emp.Id),
-          Province: emp.Province || "",
-          Directorate: emp.Directorate || "",
-          EmployeeStatus: emp.EmployeeStatus || "",
-          IsProfileComplete: Boolean(emp.IsProfileComplete),
-          NIN: emp.NIN || "",
-          ninLower: String(emp.NIN || "").toLowerCase(),
-          InstallationDate: emp.InstallationDate ? new Date(emp.InstallationDate).getTime() : 0,
-          Degree: Number(emp.Degree) || 0,
-          rankName,
-          empCategory,
-          catLevel,
-          hasExit: exitEmpIds.has(emp.Id),
-          searchBlob,
-          listDto,
-        };
-      });
-
-      CacheService.set(DIRECTORY_CACHE_KEY, indexed, 300);
+      CacheService.set(DIRECTORY_CACHE_KEY, indexed, 3600);
       return indexed;
     } finally {
       directoryLoadPromise = null;
@@ -154,6 +157,75 @@ async function getEmployeeDirectoryIndex() {
   })();
 
   return directoryLoadPromise;
+}
+
+/**
+ * Surgically refreshes a single employee row inside the cached directory index (< 2ms PK seek)
+ * instead of wiping and scanning all 1,723+ employees under multi-user write load.
+ */
+async function syncEmployeeInDirectoryIndex(employeeId) {
+  const numId = Number(employeeId);
+  if (!numId || isNaN(numId)) return;
+
+  const cached = CacheService.get(DIRECTORY_CACHE_KEY);
+  if (!cached || !Array.isArray(cached)) {
+    // Warm up asynchronously if cold
+    setImmediate(() => {
+      getEmployeeDirectoryIndex().catch(() => {});
+    });
+    return;
+  }
+
+  try {
+    const [emp, exitCase, jobMap] = await Promise.all([
+      prisma.employees.findUnique({
+        where: { Id: numId },
+        select: DIRECTORY_SELECT,
+      }),
+      prisma.specialCases.findFirst({
+        where: {
+          EmployeesId: numId,
+          IsActive: true,
+          CaseType: { in: EXIT_CASE_TYPES },
+        },
+        select: { Id: true },
+      }),
+      getJobTitlesMap(),
+    ]);
+
+    const existingIdx = cached.findIndex((item) => item.Id === numId);
+    if (!emp) {
+      if (existingIdx !== -1) cached.splice(existingIdx, 1);
+      return;
+    }
+
+    const updatedEntry = buildDirectoryEntry(emp, Boolean(exitCase), jobMap);
+    if (existingIdx !== -1) {
+      cached[existingIdx] = updatedEntry;
+    } else {
+      // Maintain descending Id order (newest first)
+      const insertAt = cached.findIndex((item) => item.Id < numId);
+      if (insertAt === -1) cached.push(updatedEntry);
+      else cached.splice(insertAt, 0, updatedEntry);
+    }
+  } catch (_) {
+    // Fallback on unexpected error: invalidate and warm asynchronously
+    CacheService.del(DIRECTORY_CACHE_KEY);
+    setImmediate(() => {
+      getEmployeeDirectoryIndex().catch(() => {});
+    });
+  }
+}
+
+function removeEmployeeFromDirectoryIndex(employeeId) {
+  const numId = Number(employeeId);
+  if (!numId || isNaN(numId)) return;
+  const cached = CacheService.get(DIRECTORY_CACHE_KEY);
+  if (!cached || !Array.isArray(cached)) return;
+  const idx = cached.findIndex((item) => item.Id === numId);
+  if (idx !== -1) {
+    cached.splice(idx, 1);
+  }
 }
 
 function normalizeGetAllArgs(args) {
@@ -455,6 +527,8 @@ async function searchEmployees(requestingUser, query = "", province = "", direct
 module.exports = {
   getJobTitlesMap,
   getEmployeeDirectoryIndex,
+  syncEmployeeInDirectoryIndex,
+  removeEmployeeFromDirectoryIndex,
   listEmployees,
   searchEmployees,
 };

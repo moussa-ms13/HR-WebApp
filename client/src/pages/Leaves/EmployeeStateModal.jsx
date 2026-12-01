@@ -473,9 +473,7 @@ const EmployeeStateModal = ({ isOpen, onClose, record, onSuccess }) => {
           customEndText: cleanedCustomEndText,
         });
 
-        await refreshLeaves(empId);
-        await refreshSpecialCases(empId);
-        await refreshEmployees();
+        refreshLeaves(empId);
 
         if (resumeRes?.breakdown?.length > 0) {
           const breakdownSummary = resumeRes.breakdown.map(b => `${b.refunded} يوم لسنة ${b.year}`).join('، ');
@@ -533,9 +531,12 @@ const EmployeeStateModal = ({ isOpen, onClose, record, onSuccess }) => {
         toast.success(effectiveIsResumed ? 'تم تسجيل استئناف العمل بنجاح.' : 'تم حفظ السجل بنجاح.');
       }
 
-      await refreshLeaves(empId);
-      await refreshSpecialCases(empId);
-      await refreshEmployees();
+      if (formData.RecordCategory === 'حالة خاصة') {
+        refreshSpecialCases(empId);
+        refreshEmployees(empId);
+      } else {
+        refreshLeaves(empId);
+      }
       onSuccess();
     } catch (err) {
       const errMsg = err.response?.data?.message || err.message || 'حدث خطأ أثناء الحفظ';

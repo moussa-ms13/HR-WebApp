@@ -1,15 +1,13 @@
-import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useCallback, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
 import useSWR from 'swr';
 import { useSearchParams, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { getAllowedProvinces, getMofatishiyat, getMohafathat } from '../../utils/constants';
 import EmployeeStatesService from '../../services/employeeStatesService';
-import EmployeeStateModal from './EmployeeStateModal';
-import UnifiedEntryModal from './UnifiedEntryModal';
 import LeavesFilterBar from './components/LeavesFilterBar';
 import ConfirmModal from '../../components/ui/ConfirmModal';
 import { useToast } from '../../components/ui/Toast';
-import { refreshLeaves, refreshEmployees } from '../../utils/cacheManager';
+import { refreshLeaves } from '../../utils/cacheManager';
 import {
   MoreVertical,
   CalendarOff,
@@ -23,9 +21,11 @@ import {
   Edit2,
 } from 'lucide-react';
 import { DateText } from '../../utils/formatDate';
-import { printLeaveCertificate } from '../../utils/printLeaveCertificate';
 import { formatEmployeeName } from '../../utils/employeeUtils';
 import { LeaveStatusBadge } from '../../components/common/UnifiedBadge';
+
+const EmployeeStateModal = lazy(() => import('./EmployeeStateModal'));
+const UnifiedEntryModal = lazy(() => import('./UnifiedEntryModal'));
 
 const RECORD_VIEW_OPTIONS = [
   { id: 'active', label: 'العطل الجارية حالياً' },
@@ -178,13 +178,11 @@ const EmployeeStatesList = () => {
   };
 
   const confirmDelete = async () => {
-    const { stateId } = confirmState;
+    const { stateId, employeeId } = confirmState;
     setConfirmState({ open: false, stateId: null, stateName: '', employeeId: null });
     try {
       await EmployeeStatesService.delete(stateId);
-      await refreshLeaves();
-      await refreshEmployees();
-      mutate();
+      refreshLeaves(employeeId);
       toast.success('تم حذف السجل بنجاح');
     } catch (err) {
       toast.error(err.response?.data?.message || err.message || 'حدث خطأ أثناء الحذف');
@@ -195,25 +193,20 @@ const EmployeeStatesList = () => {
     setIsUnifiedModalOpen(true);
   };
 
-  const handleUnifiedSuccess = async () => {
-    await refreshLeaves();
-    await refreshEmployees();
-    mutate();
+  const handleUnifiedSuccess = () => {
     toast.success('تم تسجيل العطلة بنجاح');
   };
 
-  const handleModalSuccess = async () => {
+  const handleModalSuccess = () => {
     setIsModalOpen(false);
     setSelectedState(null);
-    await refreshLeaves();
-    await refreshEmployees();
-    mutate();
   };
 
   // ── Isolated Dynamic On-Demand Print Handler ──
   const handlePrint = useCallback(async (st) => {
     setMenuOpenId(null);
     try {
+      const { printLeaveCertificate } = await import('../../utils/printLeaveCertificate');
       await printLeaveCertificate(st);
     } catch (err) {
       console.error("Print certificate error:", err);
@@ -543,23 +536,27 @@ const EmployeeStatesList = () => {
         </div>
       </div>
 
-      {isModalOpen && (
-        <EmployeeStateModal
-          isOpen={isModalOpen}
-          onClose={() => setIsModalOpen(false)}
-          record={selectedState}
-          onSuccess={handleModalSuccess}
-        />
-      )}
+      {(isModalOpen || isUnifiedModalOpen) && (
+        <Suspense fallback={null}>
+          {isModalOpen && (
+            <EmployeeStateModal
+              isOpen={isModalOpen}
+              onClose={() => setIsModalOpen(false)}
+              record={selectedState}
+              onSuccess={handleModalSuccess}
+            />
+          )}
 
-      {isUnifiedModalOpen && (
-        <UnifiedEntryModal
-          isOpen={isUnifiedModalOpen}
-          onClose={() => setIsUnifiedModalOpen(false)}
-          onSuccess={handleUnifiedSuccess}
-          defaultCategory="leave"
-          hideCategoryTabs={true}
-        />
+          {isUnifiedModalOpen && (
+            <UnifiedEntryModal
+              isOpen={isUnifiedModalOpen}
+              onClose={() => setIsUnifiedModalOpen(false)}
+              onSuccess={handleUnifiedSuccess}
+              defaultCategory="leave"
+              hideCategoryTabs={true}
+            />
+          )}
+        </Suspense>
       )}
 
       <ConfirmModal

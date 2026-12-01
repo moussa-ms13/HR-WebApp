@@ -101,7 +101,7 @@ class EmployeeFilesService {
       ipAddress: requestingUser.ipAddress,
     });
 
-    CacheService.invalidateEmployeeEcosystem();
+    CacheService.delByPrefix("dashboard_user_kpis_");
 
     return createdRecords;
   }
@@ -216,7 +216,7 @@ class EmployeeFilesService {
       ipAddress: requestingUser.ipAddress,
     });
 
-    CacheService.invalidateEmployeeEcosystem();
+    CacheService.delByPrefix("dashboard_user_kpis_");
 
     return { message: "File deleted successfully" };
   }
@@ -280,7 +280,7 @@ class EmployeeFilesService {
       ipAddress: requestingUser.ipAddress,
     });
 
-    CacheService.invalidateEmployeeEcosystem();
+    CacheService.delByPrefix("dashboard_user_kpis_");
 
     return { message: `${documents.length} file(s) deleted successfully.`, count: documents.length };
   }
@@ -355,7 +355,7 @@ class EmployeeFilesService {
       ipAddress: requestingUser.ipAddress,
     });
 
-    CacheService.invalidateEmployeeEcosystem();
+    CacheService.delByPrefix("dashboard_user_kpis_");
 
     return updatedFile;
   }

@@ -412,9 +412,12 @@ const UnifiedEntryModal = ({
         await SpecialCasesService.create(employeeId, payload);
       }
 
-      // Invalidate all related leaves, special cases, employee summaries, and dashboard widgets
-      await refreshLeaves(employeeId);
-      await refreshSpecialCases(employeeId);
+      // Coalesced non-blocking SWR invalidation — modal closes immediately
+      if (entryCategory === 'leave') {
+        refreshLeaves(employeeId);
+      } else {
+        refreshSpecialCases(employeeId);
+      }
 
       onSuccess?.();
       onClose();

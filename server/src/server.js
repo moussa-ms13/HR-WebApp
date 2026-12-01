@@ -23,18 +23,6 @@ const routes = require("./routes");
 const errorHandler = require("./middleware/errorHandler");
 const prisma = require("./config/database");
 
-// Warm up database connection pool & in-memory employee search index
-prisma.$connect()
-  .then(() => prisma.$queryRaw`SELECT 1`)
-  .then(() => {
-    console.log("[Database] Connection pool warmed up successfully.");
-    const { getEmployeeDirectoryIndex } = require("./services/employees/employeeQueryBuilder");
-    return getEmployeeDirectoryIndex().then((idx) => {
-      console.log(`[Cache] Employee search index warmed up (${idx.length} records).`);
-    });
-  })
-  .catch((err) => console.error("[Database] Warmup warning:", err.message));
-
 const app = express();
 const PORT = process.env.PORT || 5000;
 
@@ -62,7 +50,7 @@ app.use(
     maxAge: 86400,
   })
 );
-app.use(compression());
+app.use(compression({ threshold: 512, level: 6 }));
 
 // Mount file uploads BEFORE express.json() to prevent multipart stream consumption
 const employeeFilesRoutes = require('./routes/employeeFiles.routes');
@@ -158,6 +146,17 @@ const connectWithRetry = async (maxAttempts = MAX_DB_RETRIES, delayMs = DB_RETRY
 
 const startServer = async () => {
   await connectWithRetry();
+
+  // Warm up connection pool & in-memory directory index non-blockingly right after connect
+  prisma.$queryRaw`SELECT 1`
+    .then(() => {
+      const { getEmployeeDirectoryIndex } = require("./services/employees/employeeQueryBuilder");
+      return getEmployeeDirectoryIndex();
+    })
+    .then((idx) => {
+      console.log(`[Cache] Employee search index warmed up (${idx.length} records).`);
+    })
+    .catch((err) => console.error("[Cache] Warmup warning:", err.message));
 
   server = app.listen(PORT, () => {
     console.log(`\n🚀 HR-WebApp API Server`);

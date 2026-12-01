@@ -31,15 +31,15 @@ class DegreeHistoryService {
     return employee;
   }
 
-  static async _syncEmployeeDegree(employeeId) {
-    const latest = await prisma.degreeHistory.findFirst({
+  static async _syncEmployeeDegree(employeeId, tx = prisma) {
+    const latest = await tx.degreeHistory.findFirst({
       where: { EmployeesId: employeeId },
       orderBy: [{ EffectiveDate: "desc" }, { DegreeLevel: "desc" }, { Id: "desc" }],
       select: { DegreeLevel: true, EffectiveDate: true },
     });
 
     if (latest) {
-      await prisma.employees.update({
+      await tx.employees.update({
         where: { Id: employeeId },
         data: {
           Degree: latest.DegreeLevel,
@@ -48,7 +48,7 @@ class DegreeHistoryService {
         },
       });
     } else {
-      await prisma.employees.update({
+      await tx.employees.update({
         where: { Id: employeeId },
         data: {
           Degree: 0,
@@ -98,19 +98,21 @@ class DegreeHistoryService {
     const pace = String(data.PromotionDuration || data.Pace || "").trim();
     const truncatedPace = pace.slice(0, 50);
 
-    const record = await prisma.degreeHistory.create({
-      data: {
-        EmployeesId: employeeId,
-        DegreeLevel: degreeLevelNum,
-        PromotionDuration: truncatedPace,
-        EffectiveDate: new Date(data.EffectiveDate),
-        ReferenceDoc: data.ReferenceDoc || "",
-        Notes: data.Notes || null,
-      },
+    const record = await prisma.$transaction(async (tx) => {
+      const created = await tx.degreeHistory.create({
+        data: {
+          EmployeesId: employeeId,
+          DegreeLevel: degreeLevelNum,
+          PromotionDuration: truncatedPace,
+          EffectiveDate: new Date(data.EffectiveDate),
+          ReferenceDoc: data.ReferenceDoc || "",
+          Notes: data.Notes || null,
+        },
+      });
+      await this._syncEmployeeDegree(employeeId, tx);
+      return created;
     });
-
-    await this._syncEmployeeDegree(employeeId);
-    cacheService.invalidateEmployeeEcosystem();
+    await cacheService.invalidateEmployeeEcosystem({ employeeId });
 
     const empCategory = employee.JobTitle?.EmploymentCategory || "";
     const isContractual = empCategory.includes("متعاقد") || pace.includes("%");
@@ -198,13 +200,15 @@ class DegreeHistoryService {
       updatedData.Notes = data.Notes || null;
     }
 
-    const record = await prisma.degreeHistory.update({
-      where: { Id: degreeId },
-      data: updatedData,
+    const record = await prisma.$transaction(async (tx) => {
+      const updated = await tx.degreeHistory.update({
+        where: { Id: degreeId },
+        data: updatedData,
+      });
+      await this._syncEmployeeDegree(employeeId, tx);
+      return updated;
     });
-
-    await this._syncEmployeeDegree(employeeId);
-    cacheService.invalidateEmployeeEcosystem();
+    await cacheService.invalidateEmployeeEcosystem({ employeeId });
 
     const empCategory = employee.JobTitle?.EmploymentCategory || "";
     const isContractual = empCategory.includes("متعاقد") || (record.PromotionDuration && record.PromotionDuration.includes("%"));
@@ -248,9 +252,11 @@ class DegreeHistoryService {
     const resolvedEmployeeId = existing.EmployeesId;
     const employee = await this._assertAccess(resolvedEmployeeId, requestingUser);
 
-    await prisma.degreeHistory.delete({ where: { Id: degreeId } });
-    await this._syncEmployeeDegree(resolvedEmployeeId);
-    cacheService.invalidateEmployeeEcosystem();
+    await prisma.$transaction(async (tx) => {
+      await tx.degreeHistory.delete({ where: { Id: degreeId } });
+      await this._syncEmployeeDegree(resolvedEmployeeId, tx);
+    });
+    await cacheService.invalidateEmployeeEcosystem({ employeeId: resolvedEmployeeId });
 
     const empCategory = employee.JobTitle?.EmploymentCategory || "";
     const isContractual = empCategory.includes("متعاقد") || (existing.PromotionDuration && existing.PromotionDuration.includes("%"));

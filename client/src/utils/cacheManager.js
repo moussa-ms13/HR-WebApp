@@ -2,12 +2,6 @@ import { mutate } from 'swr';
 
 /**
  * Checks whether an SWR cache key (string, array, or object) matches a given pattern.
- * Supports string keys, array keys (e.g. ['/api/employees', page, limit, ...]),
- * regexes, and custom matcher functions.
- * 
- * @param {any} key - The SWR cache key being tested
- * @param {string | Function | RegExp} pattern - Pattern or predicate to test against
- * @returns {boolean}
  */
 export const matchSWRKey = (key, pattern) => {
   if (!key) return false;
@@ -23,7 +17,7 @@ export const matchSWRKey = (key, pattern) => {
   if (pattern instanceof RegExp) {
     if (typeof key === 'string') return pattern.test(key);
     if (Array.isArray(key)) {
-      return key.some(k => typeof k === 'string' && pattern.test(k));
+      return key.some((k) => typeof k === 'string' && pattern.test(k));
     }
     return false;
   }
@@ -35,7 +29,7 @@ export const matchSWRKey = (key, pattern) => {
   }
 
   if (Array.isArray(key)) {
-    return key.some(part => typeof part === 'string' && part.includes(strPattern));
+    return key.some((part) => typeof part === 'string' && part.includes(strPattern));
   }
 
   if (typeof key === 'object') {
@@ -50,15 +44,13 @@ export const matchSWRKey = (key, pattern) => {
 };
 
 /**
- * Invalidate SWR resources matching any of the specified patterns.
- * Automatically handles string keys, array keys with query/pagination params,
- * and custom patterns.
- * 
- * @param {string | string[] | Function | RegExp} resourcePatterns
- * @param {any} [data] - Optional new cache data (defaults to undefined to force refetch)
- * @param {object} [opts] - SWR mutate options (defaults to { revalidate: true })
- * @returns {Promise<any>}
+ * Deduplicated single-pass SWR invalidation.
+ * Coalesces rapid back-to-back invalidations within the same tick so saving a record
+ * never triggers duplicate/aborted refetches on the active view.
  */
+let pendingPatterns = new Set();
+let pendingPromise = null;
+
 export const invalidateResources = (
   resourcePatterns,
   data = undefined,
@@ -66,22 +58,37 @@ export const invalidateResources = (
 ) => {
   const patterns = Array.isArray(resourcePatterns) ? resourcePatterns : [resourcePatterns];
 
-  return mutate(
-    (key) => patterns.some((pattern) => matchSWRKey(key, pattern)),
-    data,
-    opts
-  );
+  // Custom data or non-default options execute directly
+  if (data !== undefined || opts?.revalidate === false) {
+    const unique = Array.from(new Set(patterns.filter(Boolean)));
+    return mutate(
+      (key) => unique.some((pattern) => matchSWRKey(key, pattern)),
+      data,
+      opts
+    );
+  }
+
+  // Coalesce all default revalidations queued in the same microtask/tick into ONE SWR pass
+  for (const p of patterns) {
+    if (p) pendingPatterns.add(p);
+  }
+
+  if (!pendingPromise) {
+    pendingPromise = Promise.resolve().then(() => {
+      const merged = Array.from(pendingPatterns);
+      pendingPatterns = new Set();
+      pendingPromise = null;
+      return mutate(
+        (key) => merged.some((pattern) => matchSWRKey(key, pattern)),
+        undefined,
+        { revalidate: true }
+      );
+    });
+  }
+
+  return pendingPromise;
 };
 
-/**
- * Refreshes all employee-related caches:
- * - DataGrid / Lists (with any pagination, search, or filter params)
- * - Dashboard stats & charts
- * - Specific employee summary & detail caches if employeeId is provided
- * 
- * @param {string|number} [employeeId]
- * @returns {Promise<any>}
- */
 export const refreshEmployees = (employeeId = null) => {
   const patterns = [
     '/employees',
@@ -104,15 +111,6 @@ export const refreshEmployees = (employeeId = null) => {
   return invalidateResources(patterns);
 };
 
-/**
- * Refreshes all leave and employee-state caches:
- * - Leaves / Employee states lists (with any pagination or filters)
- * - Dashboard resumption alerts & stats
- * - Specific employee leave balances & summary if employeeId is provided
- * 
- * @param {string|number} [employeeId]
- * @returns {Promise<any>}
- */
 export const refreshLeaves = (employeeId = null) => {
   const patterns = [
     '/employee-states',
@@ -138,16 +136,6 @@ export const refreshLeaves = (employeeId = null) => {
   return invalidateResources(patterns);
 };
 
-/**
- * Refreshes all special cases caches:
- * - Special cases list table
- * - Employee states table
- * - Dashboard overdue/resuming alerts & stats
- * - Specific employee special case history if employeeId is provided
- * 
- * @param {string|number} [employeeId]
- * @returns {Promise<any>}
- */
 export const refreshSpecialCases = (employeeId = null) => {
   const patterns = [
     '/special-cases',
@@ -171,35 +159,18 @@ export const refreshSpecialCases = (employeeId = null) => {
   return invalidateResources(patterns);
 };
 
-/**
- * Refreshes all Job Titles and Ranks caches.
- * @returns {Promise<any>}
- */
 export const refreshJobTitles = () => {
   return invalidateResources(['/job-titles', '/api/job-titles', '/jobTitles']);
 };
 
-/**
- * Refreshes all Users and accounts caches.
- * @returns {Promise<any>}
- */
 export const refreshUsers = () => {
   return invalidateResources(['/users', '/api/users']);
 };
 
-/**
- * Refreshes all Dashboard stats, charts, and metrics.
- * @returns {Promise<any>}
- */
 export const refreshDashboard = () => {
   return invalidateResources(['/dashboard', '/api/dashboard']);
 };
 
-/**
- * Refreshes documents and files for a specific employee.
- * @param {string|number} employeeId
- * @returns {Promise<any>}
- */
 export const refreshEmployeeFiles = (employeeId) => {
   if (!employeeId) return Promise.resolve();
   return invalidateResources([
@@ -208,11 +179,6 @@ export const refreshEmployeeFiles = (employeeId) => {
   ]);
 };
 
-/**
- * Refreshes career, ranks, and degree history for a specific employee.
- * @param {string|number} employeeId
- * @returns {Promise<any>}
- */
 export const refreshEmployeeCareer = (employeeId) => {
   const patterns = ['/job-titles', '/api/job-titles'];
   if (employeeId) {
@@ -225,11 +191,6 @@ export const refreshEmployeeCareer = (employeeId) => {
   return invalidateResources(patterns);
 };
 
-/**
- * Unconditional global invalidation across the entire application cache.
- * Forces every mounted SWR hook to revalidate against the server.
- * @returns {Promise<any>}
- */
 export const refreshAll = () => {
   return mutate(() => true, undefined, { revalidate: true });
 };

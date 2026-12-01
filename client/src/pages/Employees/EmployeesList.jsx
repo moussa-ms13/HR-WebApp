@@ -4,7 +4,6 @@ import useSWR from 'swr';
 import { useAuth } from '../../context/AuthContext';
 import EmployeeService from '../../services/employeeService';
 import { getAllowedProvinces, getMofatishiyat, getMohafathat } from '../../utils/constants';
-import EmployeeModal from './EmployeeModal';
 import { Search, MoreVertical, Loader2, Users, ArrowUpDown, ChevronDown, ChevronRight, ChevronLeft, Download, RotateCcw } from 'lucide-react';
 import { useToast } from '../../components/ui/Toast';
 import ConfirmModal from '../../components/ui/ConfirmModal';
@@ -12,6 +11,7 @@ import { refreshEmployees } from '../../utils/cacheManager';
 import { formatEmployeeName } from '../../utils/employeeUtils';
 import { StatutoryStatusBadge, ProfileCompletenessBadge } from '../../components/common/UnifiedBadge';
 
+const EmployeeModal = lazy(() => import('./EmployeeModal'));
 const WorkCertificateModal = lazy(() => import('../../components/OfficialDocuments/WorkCertificateModal'));
 const WorkDeclarationModal = lazy(() => import('../../components/OfficialDocuments/WorkDeclarationModal'));
 
@@ -323,10 +323,9 @@ const EmployeesList = () => {
     setIsModalOpen(true);
   };
 
-  const handleModalSuccess = async () => {
+  const handleModalSuccess = () => {
     setIsModalOpen(false);
     setSelectedEmployee(null);
-    await refreshEmployees();
   };
 
   const handleDelete = (empOrId) => {
@@ -336,7 +335,7 @@ const EmployeesList = () => {
       closeConfirm();
       try {
         await EmployeeService.delete(id);
-        await refreshEmployees();
+        refreshEmployees();
         toast.success('تم حذف الموظف بنجاح');
       } catch (err) {
         toast.error('فشل الحذف');
@@ -671,12 +670,14 @@ const EmployeesList = () => {
       </div>
 
       {isModalOpen && (
-        <EmployeeModal 
-          isOpen={isModalOpen}
-          onClose={() => setIsModalOpen(false)}
-          employee={selectedEmployee}
-          onSuccess={handleModalSuccess}
-        />
+        <Suspense fallback={null}>
+          <EmployeeModal 
+            isOpen={isModalOpen}
+            onClose={() => setIsModalOpen(false)}
+            employee={selectedEmployee}
+            onSuccess={handleModalSuccess}
+          />
+        </Suspense>
       )}
 
       <ConfirmModal

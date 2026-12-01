@@ -394,7 +394,7 @@ async function resumeLeaveEarly(id, data, requestingUser) {
     ipAddress: requestingUser.ipAddress,
   });
 
-  CacheService.invalidateEmployeeEcosystem();
+  CacheService.invalidateLeavesEcosystem();
 
   return {
     data: transactionResult.updatedState,

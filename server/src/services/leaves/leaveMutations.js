@@ -208,7 +208,7 @@ async function createState(data, requestingUser) {
     ipAddress: requestingUser?.ipAddress,
   }).catch(() => {});
 
-  CacheService.invalidateEmployeeEcosystem();
+  CacheService.invalidateLeavesEcosystem();
   return { data: created, wasResumption: false };
 }
 
@@ -397,7 +397,7 @@ async function updateState(id, data, requestingUser) {
     ipAddress: requestingUser.ipAddress,
   });
 
-  CacheService.invalidateEmployeeEcosystem();
+  CacheService.invalidateLeavesEcosystem();
   return state;
 }
 
@@ -463,7 +463,7 @@ async function deleteState(id, requestingUser) {
     ipAddress: requestingUser.ipAddress,
   });
 
-  CacheService.invalidateEmployeeEcosystem();
+  CacheService.invalidateLeavesEcosystem();
   return {
     message: "State deleted successfully.",
     refundedDays: refundedDaysTotal,

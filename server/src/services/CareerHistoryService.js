@@ -214,7 +214,7 @@ class CareerHistoryService {
     });
 
     await this._syncEmployeeRank(employeeId);
-    CacheService.invalidateEmployeeEcosystem();
+    await CacheService.invalidateEmployeeEcosystem({ employeeId });
 
     await SystemRecordService.log({
       userFullName: requestingUser.fullName,
@@ -254,7 +254,7 @@ class CareerHistoryService {
     });
 
     await this._syncEmployeeRank(employeeId);
-    CacheService.invalidateEmployeeEcosystem();
+    await CacheService.invalidateEmployeeEcosystem({ employeeId });
 
     await SystemRecordService.log({
       userFullName: requestingUser.fullName,
@@ -275,7 +275,7 @@ class CareerHistoryService {
     await prisma.rankHistory.delete({ where: { Id: recordId } });
 
     await this._syncEmployeeRank(employeeId);
-    CacheService.invalidateEmployeeEcosystem();
+    await CacheService.invalidateEmployeeEcosystem({ employeeId });
 
     await SystemRecordService.log({
       userFullName: requestingUser.fullName,
@@ -328,7 +328,7 @@ class CareerHistoryService {
     });
 
     await this._syncEmployeePosition(employeeId);
-    CacheService.invalidateEmployeeEcosystem();
+    await CacheService.invalidateEmployeeEcosystem({ employeeId });
 
     await SystemRecordService.log({
       userFullName: requestingUser.fullName,
@@ -366,7 +366,7 @@ class CareerHistoryService {
     });
 
     await this._syncEmployeePosition(employeeId);
-    CacheService.invalidateEmployeeEcosystem();
+    await CacheService.invalidateEmployeeEcosystem({ employeeId });
 
     await SystemRecordService.log({
       userFullName: requestingUser.fullName,
@@ -387,7 +387,7 @@ class CareerHistoryService {
     await prisma.positionHistory.delete({ where: { Id: recordId } });
 
     await this._syncEmployeePosition(employeeId);
-    CacheService.invalidateEmployeeEcosystem();
+    await CacheService.invalidateEmployeeEcosystem({ employeeId });
 
     await SystemRecordService.log({
       userFullName: requestingUser.fullName,

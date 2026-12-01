@@ -107,7 +107,7 @@ class JobTitlesService {
       ipAddress: requestingUser.ipAddress,
     });
 
-    cacheService.invalidateEmployeeEcosystem();
+    await cacheService.invalidateEmployeeEcosystem({ includeJobTitles: true });
     return job;
   }
 
@@ -146,7 +146,7 @@ class JobTitlesService {
       ipAddress: requestingUser.ipAddress,
     });
 
-    cacheService.invalidateEmployeeEcosystem();
+    await cacheService.invalidateEmployeeEcosystem({ includeJobTitles: true });
     return updatedJob;
   }
 
@@ -176,7 +176,7 @@ class JobTitlesService {
       ipAddress: requestingUser.ipAddress,
     });
 
-    cacheService.invalidateEmployeeEcosystem();
+    await cacheService.invalidateEmployeeEcosystem({ includeJobTitles: true });
     return { message: "تم الحذف بنجاح" };
   }
 }

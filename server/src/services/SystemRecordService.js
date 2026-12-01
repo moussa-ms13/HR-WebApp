@@ -31,32 +31,42 @@ class SystemRecordService {
     ipAddress = null,
     deviceName = null,
   }) {
+    // Capture request-scoped client IP / device synchronously BEFORE detaching from AsyncLocalStorage
+    let resolvedDevice = deviceName;
     try {
-      let resolvedDevice = deviceName;
-
       if (!resolvedDevice) {
         resolvedDevice = getClientDeviceName(ipAddress);
       } else {
         resolvedDevice = resolveDeviceName(resolvedDevice);
       }
-
-      await prisma.systemRecords.create({
-        data: {
-          UserFullName: userFullName,
-          DeviceName: resolvedDevice || os.hostname(),
-          MachinId: "WEB-APP",
-          Title: title,
-          Description: description,
-          CreatedDate: new Date(),
-          UsersId: usersId,
-          EmployeesId: employeesId,
-        },
-      });
-      CacheService.delByPrefix("dashboard_user_kpis_");
-    } catch (error) {
-      // Logging failures must never crash the main operation
-      console.error("[SystemRecordService] Failed to log action:", error.message);
+    } catch (_) {
+      resolvedDevice = os.hostname();
     }
+
+    const safeTitle = String(title || "").slice(0, 200);
+    const safeDesc = String(description || "").slice(0, 1000);
+    const recordData = {
+      UserFullName: userFullName || "System",
+      DeviceName: resolvedDevice || os.hostname(),
+      MachinId: "WEB-APP",
+      Title: safeTitle,
+      Description: safeDesc,
+      CreatedDate: new Date(),
+      UsersId: usersId,
+      EmployeesId: employeesId,
+    };
+
+    // Non-blocking audit persistence: return HTTP response immediately without waiting on SystemRecords INSERT
+    setImmediate(() => {
+      prisma.systemRecords
+        .create({ data: recordData })
+        .then(() => {
+          CacheService.delByPrefix("dashboard_user_kpis_");
+        })
+        .catch((error) => {
+          console.error("[SystemRecordService] Failed to log action:", error.message);
+        });
+    });
   }
 
   /**
