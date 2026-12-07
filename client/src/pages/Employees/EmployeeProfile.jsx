@@ -1,15 +1,22 @@
-import React, { useState, Suspense, lazy } from 'react';
+import React, { useState, useRef, Suspense, lazy } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import useSWR from 'swr';
 import apiClient from '../../services/apiClient';
+import EmployeeService from '../../services/employeeService';
 import { useAuth } from '../../context/AuthContext';
-import { ArrowRight, User, Loader2, Building2, Calendar, FileText } from 'lucide-react';
+import { ArrowRight, User, Loader2, Building2, Calendar, FileText, Camera, Trash2 } from 'lucide-react';
 import { DateText } from '../../utils/formatDate';
 import { formatEmployeeName, getAssetUrl } from '../../utils/employeeUtils';
 import { formatProvincialDirectorate } from '../../utils/constants';
 import ConfirmModal from '../../components/ui/ConfirmModal';
+import { useToast } from '../../components/ui/Toast';
+import { refreshEmployees } from '../../utils/cacheManager';
 import { StatutoryStatusBadge } from '../../components/common/UnifiedBadge';
 import OfficialDocumentsMenu from '../../components/OfficialDocuments/OfficialDocumentsMenu';
+
+const ALLOWED_PHOTO_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/pjpeg', 'image/png', 'image/webp']);
+const ALLOWED_PHOTO_EXT_RE = /\.(jpe?g|png|webp)$/i;
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024; // 5 MB
 
 // Primary overview tab loaded immediately; heavy secondary tabs code-split on demand
 import ProfileOverviewTab from './components/tabs/ProfileOverviewTab';
@@ -34,6 +41,12 @@ const EmployeeProfile = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { hasPermission } = useAuth();
+  const toast = useToast();
+  const canEditPhoto = hasPermission('checkBoxEdit');
+
+  const photoInputRef = useRef(null);
+  const [isPhotoBusy, setIsPhotoBusy] = useState(false);
+  const [photoCacheBust, setPhotoCacheBust] = useState(0);
 
   const handleBack = () => {
     if (location.state?.from) {
@@ -62,6 +75,72 @@ const EmployeeProfile = () => {
 
   // Active case for top banner from lightweight profile summary
   const activeSpecialCase = employee?.SpecialCases?.[0] || null;
+
+  const handlePhotoFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !employee) return;
+
+    if (!ALLOWED_PHOTO_TYPES.has(file.type) && !ALLOWED_PHOTO_EXT_RE.test(file.name)) {
+      toast.warning('صيغة الصورة غير مدعومة. يرجى اختيار صورة بصيغة JPG أو PNG أو WEBP.');
+      return;
+    }
+
+    if (file.size > MAX_PHOTO_BYTES) {
+      toast.warning('حجم الصورة يتجاوز الحد الأقصى المسموح به (5 ميغابايت).');
+      return;
+    }
+
+    setIsPhotoBusy(true);
+    try {
+      const formData = new FormData();
+      formData.append('profileImage', file);
+      const res = await EmployeeService.uploadProfileImage(employee.Id, formData);
+      const updatedPath = res?.data?.ProfileImagePath ?? res?.ProfileImagePath ?? '';
+
+      await mutateSummary(
+        (prev) => (prev?.data ? { ...prev, data: { ...prev.data, ProfileImagePath: updatedPath } } : prev),
+        { revalidate: false }
+      );
+      setPhotoCacheBust(Date.now());
+      refreshEmployees(employee.Id);
+      toast.success('تم تحديث الصورة الشخصية بنجاح');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'فشل تحديث الصورة الشخصية');
+    } finally {
+      setIsPhotoBusy(false);
+    }
+  };
+
+  const handleRemovePhotoClick = () => {
+    if (!employee?.ProfileImagePath || isPhotoBusy) return;
+    showConfirm(
+      'حذف الصورة الشخصية',
+      'هل أنت متأكد من حذف الصورة الشخصية والعودة إلى الصورة الافتراضية؟',
+      async () => {
+        closeConfirm();
+        setIsPhotoBusy(true);
+        try {
+          await EmployeeService.deleteProfileImage(employee.Id);
+          await mutateSummary(
+            (prev) => (prev?.data ? { ...prev, data: { ...prev.data, ProfileImagePath: '' } } : prev),
+            { revalidate: false }
+          );
+          setPhotoCacheBust(Date.now());
+          refreshEmployees(employee.Id);
+          toast.success('تم حذف الصورة الشخصية بنجاح');
+        } catch (err) {
+          toast.error(err.response?.data?.message || 'فشل حذف الصورة الشخصية');
+        } finally {
+          setIsPhotoBusy(false);
+        }
+      }
+    );
+  };
+
+  const avatarSrc = employee?.ProfileImagePath
+    ? `${getAssetUrl(employee.ProfileImagePath)}${photoCacheBust ? `?t=${photoCacheBust}` : ''}`
+    : '';
 
   const tabs = [
     { id: 'profile', label: 'الملف التعريفي' },
@@ -134,19 +213,82 @@ const EmployeeProfile = () => {
 
       {/* Summary Card */}
       <div className="bg-white rounded-xl border border-gray-200 p-6 flex flex-col items-center justify-center mb-6 shadow-sm">
-        <div className="w-24 h-24 rounded-full border-4 border-emerald-50 bg-slate-50 overflow-hidden shadow-sm mb-4">
-          {employee.ProfileImagePath ? (
-            <img
-              src={getAssetUrl(employee.ProfileImagePath)}
-              alt="Avatar"
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center bg-gray-100">
-              <User size={32} className="text-gray-400" />
-            </div>
+        <div className="relative group mb-3">
+          <div
+            onClick={() => {
+              if (canEditPhoto && !isPhotoBusy) photoInputRef.current?.click();
+            }}
+            className={`w-24 h-24 rounded-full border-4 border-emerald-50 bg-slate-50 overflow-hidden shadow-sm relative ${
+              canEditPhoto && !isPhotoBusy ? 'cursor-pointer' : ''
+            }`}
+            title={canEditPhoto ? 'تغيير الصورة الشخصية' : undefined}
+          >
+            {avatarSrc ? (
+              <img
+                src={avatarSrc}
+                alt="Avatar"
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center bg-gray-100">
+                <User size={32} className="text-gray-400" />
+              </div>
+            )}
+
+            {/* Subtle Hover Overlay */}
+            {canEditPhoto && !isPhotoBusy && (
+              <div className="absolute inset-0 bg-slate-900/45 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white select-none">
+                <Camera size={18} />
+                <span className="text-[10px] font-semibold mt-0.5">تغيير</span>
+              </div>
+            )}
+
+            {/* Upload / Delete Loading Spinner */}
+            {isPhotoBusy && (
+              <div className="absolute inset-0 bg-white/80 flex items-center justify-center">
+                <Loader2 size={24} className="animate-spin text-emerald-600" />
+              </div>
+            )}
+          </div>
+
+          {/* Direct Camera Badge Button (Bottom-Left Corner) */}
+          {canEditPhoto && (
+            <>
+              <button
+                type="button"
+                disabled={isPhotoBusy}
+                onClick={() => photoInputRef.current?.click()}
+                title="تغيير الصورة الشخصية"
+                aria-label="تغيير الصورة الشخصية"
+                className="absolute -bottom-0.5 -left-0.5 w-8 h-8 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white border-2 border-white shadow-md flex items-center justify-center transition-transform hover:scale-105 cursor-pointer disabled:opacity-60"
+              >
+                <Camera size={14} />
+              </button>
+              <input
+                ref={photoInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={handlePhotoFileChange}
+                className="hidden"
+              />
+            </>
           )}
         </div>
+
+        {/* Subtle Remove Photo Action when an active photo exists */}
+        {canEditPhoto && Boolean(employee.ProfileImagePath) && (
+          <button
+            type="button"
+            disabled={isPhotoBusy}
+            onClick={handleRemovePhotoClick}
+            className="mb-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer disabled:opacity-50"
+            title="حذف الصورة الشخصية"
+          >
+            <Trash2 size={12} />
+            <span>حذف الصورة</span>
+          </button>
+        )}
+
         <h2 className="text-xl font-bold text-slate-800">
           {formatEmployeeName(employee)}
         </h2>

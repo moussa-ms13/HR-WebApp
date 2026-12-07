@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { refreshEmployees } from '../../utils/cacheManager';
-import { X, Save, Loader2, Upload, Image as ImageIcon } from 'lucide-react';
+import { X, Save, Loader2, Camera, Trash2, Image as ImageIcon } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import {
   getAllowedProvinces,
@@ -28,8 +28,10 @@ const EmployeeModal = ({ isOpen, onClose, employee, onSuccess }) => {
   const [activeTab, setActiveTab] = useState('personal');
 
   // Profile Image State
+  const photoInputRef = useRef(null);
   const [profileImageFile, setProfileImageFile] = useState(null);
   const [profileImagePreview, setProfileImagePreview] = useState(null);
+  const [removeExistingImage, setRemoveExistingImage] = useState(false);
 
   const initialFormData = {
     Name: '', LastName: '', LastNameFr: '', NameFr: '', DateOfBirth: '', PlaceOfBirth: '',
@@ -114,6 +116,7 @@ const EmployeeModal = ({ isOpen, onClose, employee, onSuccess }) => {
 
       fetchJobTitles();
       setProfileImageFile(null);
+      setRemoveExistingImage(false);
       setError('');
       setActiveTab('personal'); // Reset tab on open
 
@@ -245,18 +248,41 @@ const EmployeeModal = ({ isOpen, onClose, employee, onSuccess }) => {
     setFormData(prev => ({ ...prev, NameFr: e.target.value }));
   };
 
-  const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
+  const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
+  const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/pjpeg', 'image/png', 'image/webp']);
+  const ALLOWED_IMAGE_EXT_RE = /\.(jpe?g|png|webp)$/i;
 
   const handleImageSelect = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      if (file.size > MAX_FILE_SIZE) {
-        toast.warning('حجم الملف يتجاوز الحد المسموح (50 ميغابايت).');
-        e.target.value = '';
-        return;
-      }
-      setProfileImageFile(file);
-      setProfileImagePreview(URL.createObjectURL(file));
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    if (!ALLOWED_IMAGE_TYPES.has(file.type) && !ALLOWED_IMAGE_EXT_RE.test(file.name)) {
+      toast.warning('صيغة الصورة غير مدعومة. يرجى اختيار صورة بصيغة JPG أو PNG أو WEBP.');
+      return;
+    }
+    if (file.size > MAX_FILE_SIZE) {
+      toast.warning('حجم الصورة يتجاوز الحد الأقصى المسموح به (5 ميغابايت).');
+      return;
+    }
+
+    if (profileImagePreview && profileImagePreview.startsWith('blob:')) {
+      URL.revokeObjectURL(profileImagePreview);
+    }
+    setRemoveExistingImage(false);
+    setProfileImageFile(file);
+    setProfileImagePreview(URL.createObjectURL(file));
+  };
+
+  const handleRemoveImage = () => {
+    if (profileImagePreview && profileImagePreview.startsWith('blob:')) {
+      URL.revokeObjectURL(profileImagePreview);
+    }
+    setProfileImageFile(null);
+    setProfileImagePreview(null);
+    setRemoveExistingImage(true);
+    if (photoInputRef.current) {
+      photoInputRef.current.value = '';
     }
   };
 
@@ -305,11 +331,13 @@ const EmployeeModal = ({ isOpen, onClose, employee, onSuccess }) => {
         savedEmployeeId = result.Id || result.data?.Id || result.id;
       }
 
-      // 2. Upload Profile Image if selected
+      // 2. Upload or Delete Profile Image if changed
       if (profileImageFile && savedEmployeeId) {
         const imgData = new FormData();
         imgData.append('profileImage', profileImageFile);
         await EmployeeService.uploadProfileImage(savedEmployeeId, imgData);
+      } else if (isEdit && removeExistingImage && savedEmployeeId) {
+        await EmployeeService.deleteProfileImage(savedEmployeeId);
       }
 
       // Invalidate related employee and dashboard SWR caches non-blockingly so modal closes instantly
@@ -404,21 +432,66 @@ const EmployeeModal = ({ isOpen, onClose, employee, onSuccess }) => {
                 <div className="flex flex-col md:flex-row gap-8">
                   {/* Image Upload Area */}
                   <div className="flex flex-col items-center shrink-0 w-full md:w-48 space-y-3">
-                    <div className="w-32 h-32 rounded-full border-4 border-white shadow-md overflow-hidden bg-slate-100 flex items-center justify-center">
-                      {profileImagePreview ? (
-                        <img src={profileImagePreview} alt="Profile" className="w-full h-full object-cover" />
-                      ) : (
-                        <ImageIcon size={40} className="text-slate-300" />
-                      )}
+                    <div className="relative group">
+                      <div
+                        onClick={() => photoInputRef.current?.click()}
+                        className="w-32 h-32 rounded-full border-4 border-white shadow-md overflow-hidden bg-slate-100 flex items-center justify-center relative cursor-pointer"
+                        title="تغيير الصورة الشخصية"
+                      >
+                        {profileImagePreview ? (
+                          <img src={profileImagePreview} alt="Profile" className="w-full h-full object-cover" />
+                        ) : (
+                          <ImageIcon size={40} className="text-slate-300" />
+                        )}
+                        <div className="absolute inset-0 bg-slate-900/45 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white select-none">
+                          <Camera size={20} />
+                          <span className="text-[11px] font-semibold mt-1">
+                            {profileImagePreview ? 'تغيير الصورة' : 'اختيار صورة'}
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => photoInputRef.current?.click()}
+                        title="تغيير الصورة الشخصية"
+                        className="absolute bottom-0 left-0 w-8 h-8 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white border-2 border-white shadow-md flex items-center justify-center transition-transform hover:scale-105 cursor-pointer"
+                      >
+                        <Camera size={14} />
+                      </button>
                     </div>
-                    <div className="w-full">
-                      <label className="block text-xs font-semibold text-slate-600 mb-1 text-center">الصورة الشخصية</label>
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        onChange={handleImageSelect}
-                        className="w-full text-xs text-slate-500 file:mr-0 file:ml-2 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-slate-200 file:text-slate-700 hover:file:bg-slate-300 cursor-pointer"
-                      />
+
+                    <input
+                      ref={photoInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handleImageSelect}
+                      className="hidden"
+                    />
+
+                    <div className="w-full flex flex-col items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => photoInputRef.current?.click()}
+                        className="w-full py-1.5 px-3 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <Camera size={14} className="text-emerald-600" />
+                        <span>{profileImagePreview ? 'تغيير الصورة' : 'رفع صورة شخصية'}</span>
+                      </button>
+
+                      {profileImagePreview && (
+                        <button
+                          type="button"
+                          onClick={handleRemoveImage}
+                          className="w-full py-1 px-3 rounded-lg text-red-600 hover:bg-red-50 text-xs font-medium flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                        >
+                          <Trash2 size={13} />
+                          <span>إزالة الصورة</span>
+                        </button>
+                      )}
+
+                      <span className="text-[10px] text-slate-400 text-center">
+                        JPG, PNG, WEBP (حد أقصى 5MB)
+                      </span>
                     </div>
                   </div>
 

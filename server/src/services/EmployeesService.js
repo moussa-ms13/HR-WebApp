@@ -2,6 +2,8 @@
 // EmployeesService — Centralized Data Access for Employees (DRY)
 // Fast pagination, search, Geographic RBAC, and strict projections
 // ============================================================
+const fs = require("fs");
+const path = require("path");
 const prisma = require("../config/database");
 const ApiError = require("../utils/ApiError");
 const SystemRecordService = require("./SystemRecordService");
@@ -25,6 +27,8 @@ const {
   searchEmployees,
 } = require("./employees/employeeQueryBuilder");
 
+const IMAGES_ROOT_DIR = path.resolve(__dirname, "../../../uploads/employee_images");
+
 function sanitizeProfileImagePath(rawPath) {
   if (!rawPath || typeof rawPath !== "string") return "";
   const cleaned = rawPath.trim();
@@ -33,6 +37,29 @@ function sanitizeProfileImagePath(rawPath) {
     return cleaned;
   }
   return "";
+}
+
+/**
+ * Safely deletes a previously stored local employee photo from disk.
+ * Strictly confined inside uploads/employee_images to prevent path traversal or deleting placeholders.
+ */
+function deletePhysicalProfileImage(relativePath) {
+  const safePath = sanitizeProfileImagePath(relativePath);
+  if (!safePath) return;
+
+  try {
+    const subPath = safePath.replace(/^\/uploads\/employee_images\/+/i, "");
+    if (!subPath) return;
+    const resolvedFile = path.resolve(IMAGES_ROOT_DIR, subPath);
+    if (!resolvedFile.toLowerCase().startsWith(IMAGES_ROOT_DIR.toLowerCase() + path.sep)) {
+      return;
+    }
+    if (fs.existsSync(resolvedFile) && fs.statSync(resolvedFile).isFile()) {
+      fs.unlinkSync(resolvedFile);
+    }
+  } catch (err) {
+    console.warn("[EmployeesService] Could not remove old profile image:", err.message);
+  }
 }
 
 class EmployeesService {
@@ -307,6 +334,18 @@ class EmployeesService {
     });
 
     await CacheService.invalidateEmployeeEcosystem({ deletedEmployeeId: id });
+
+    // Best-effort cleanup of employee image directory on disk
+    try {
+      const empImgDir = path.resolve(IMAGES_ROOT_DIR, String(id));
+      if (
+        empImgDir.toLowerCase().startsWith(IMAGES_ROOT_DIR.toLowerCase() + path.sep) &&
+        fs.existsSync(empImgDir)
+      ) {
+        fs.rmSync(empImgDir, { recursive: true, force: true });
+      }
+    } catch (_) {}
+
     return { message: "Employee deleted successfully." };
   }
 
@@ -314,15 +353,23 @@ class EmployeesService {
     const employee = await this.getById(employeeId, requestingUser);
 
     if (!file) {
-      throw ApiError.badRequest("No image provided.");
+      throw ApiError.badRequest("لم يتم إرفاق أي صورة.");
     }
 
+    const previousImagePath = employee.ProfileImagePath || "";
     const relativePath = `/uploads/employee_images/${employeeId}/${file.filename}`;
 
     await prisma.employees.update({
       where: { Id: employeeId },
-      data: { ProfileImagePath: relativePath },
+      data: {
+        ProfileImagePath: relativePath,
+        UpdateDate: new Date(),
+      },
     });
+
+    if (previousImagePath && previousImagePath !== relativePath) {
+      deletePhysicalProfileImage(previousImagePath);
+    }
 
     await SystemRecordService.log({
       userFullName: requestingUser.fullName,
@@ -335,6 +382,36 @@ class EmployeesService {
 
     await CacheService.invalidateEmployeeEcosystem({ employeeId });
     return { ProfileImagePath: relativePath };
+  }
+
+  static async deleteProfileImage(employeeId, requestingUser) {
+    const employee = await this.getById(employeeId, requestingUser);
+    const previousImagePath = employee.ProfileImagePath || "";
+
+    if (previousImagePath) {
+      await prisma.employees.update({
+        where: { Id: employeeId },
+        data: {
+          ProfileImagePath: "",
+          UpdateDate: new Date(),
+        },
+      });
+
+      deletePhysicalProfileImage(previousImagePath);
+
+      await SystemRecordService.log({
+        userFullName: requestingUser.fullName,
+        title: "حذف الصورة الشخصية",
+        description: `تم حذف الصورة الشخصية للموظف '${employee.LastName} ${employee.Name}' بواسطة '${requestingUser.userName}'.`,
+        usersId: requestingUser.id,
+        employeesId: employeeId,
+        ipAddress: requestingUser.ipAddress,
+      });
+
+      await CacheService.invalidateEmployeeEcosystem({ employeeId });
+    }
+
+    return { ProfileImagePath: "" };
   }
 }
 

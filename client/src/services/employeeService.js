@@ -140,6 +140,14 @@ class EmployeeService {
   }
 
   /**
+   * Delete/clear an employee's profile image.
+   */
+  static async deleteProfileImage(employeeId) {
+    const response = await apiClient.delete(`/employees/${employeeId}/image`);
+    return response.data;
+  }
+
+  /**
    * Download a file via the secure download endpoint.
    * Returns an axios response with blob data.
    */

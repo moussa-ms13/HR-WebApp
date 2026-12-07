@@ -109,13 +109,40 @@ const verifyEmployeeImageAccess = async (req, _res, next) => {
   next();
 };
 
+const handleProfileImageUpload = async (req, res) => {
+  const result = await EmployeesService.uploadProfileImage(Number(req.params.id), req.file, req.user);
+  res.json({ success: true, data: result });
+};
+
 router.post(
   "/:id/image",
   hasPermission(PERMISSIONS.EDIT),
   verifyEmployeeImageAccess,
   uploadImage.single("profileImage"),
+  handleProfileImageUpload
+);
+
+router.put(
+  "/:id/image",
+  hasPermission(PERMISSIONS.EDIT),
+  verifyEmployeeImageAccess,
+  uploadImage.single("profileImage"),
+  handleProfileImageUpload
+);
+
+/**
+ * DELETE /api/employees/:id/image
+ * Removes the employee's profile image and reverts to default avatar
+ */
+router.delete(
+  "/:id/image",
+  hasPermission(PERMISSIONS.EDIT),
   async (req, res) => {
-    const result = await EmployeesService.uploadProfileImage(Number(req.params.id), req.file, req.user);
+    const employeeId = Number(req.params.id);
+    if (!Number.isInteger(employeeId) || employeeId <= 0) {
+      throw ApiError.badRequest("معرف الموظف غير صالح.");
+    }
+    const result = await EmployeesService.deleteProfileImage(employeeId, req.user);
     res.json({ success: true, data: result });
   }
 );

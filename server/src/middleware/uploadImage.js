@@ -4,8 +4,15 @@ const fs = require("fs");
 const ApiError = require("../utils/ApiError");
 
 const IMAGES_BASE_DIR = path.resolve(__dirname, "../../../uploads/employee_images");
-const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const ALLOWED_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/pjpeg",
+  "image/png",
+  "image/webp",
+]);
 const ALLOWED_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp"]);
+const MAX_PROFILE_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
 
 const storage = multer.diskStorage({
   destination: (req, _file, cb) => {
@@ -37,13 +44,13 @@ const fileFilter = (_req, file, cb) => {
   if (ALLOWED_MIME_TYPES.has(file.mimetype) && ALLOWED_EXTENSIONS.has(ext)) {
     cb(null, true);
   } else {
-    cb(ApiError.badRequest("نوع الملف غير مدعوم. مسموح فقط بالصور (JPEG/PNG/WEBP)."), false);
+    cb(ApiError.badRequest("نوع الملف غير مدعوم. مسموح فقط بالصور (JPG / PNG / WEBP)."), false);
   }
 };
 
 const uploadImage = multer({
   storage,
-  limits: { fileSize: 10 * 1024 * 1024, files: 1 }, // 10MB max for profile photo
+  limits: { fileSize: MAX_PROFILE_IMAGE_BYTES, files: 1 },
   fileFilter,
 });
 
