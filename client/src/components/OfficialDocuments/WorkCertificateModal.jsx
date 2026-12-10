@@ -47,6 +47,7 @@ export default function WorkCertificateModal({
     firstHireDate: "",
     interestedCopies: 1,
     archiveCopies: 1,
+    purpose: "admin",
     // Arabic fields
     signatoryKeyAr: "sub_director",
     fullNameAr: "",
@@ -66,6 +67,7 @@ export default function WorkCertificateModal({
   useEffect(() => {
     if (!isOpen) return;
     setLang(initialLanguage === "fr" ? "fr" : "ar");
+    setForm((prev) => ({ ...prev, purpose: "admin" }));
   }, [isOpen, initialLanguage]);
 
   useEffect(() => {
@@ -154,6 +156,7 @@ export default function WorkCertificateModal({
     signatoryKey: form.signatoryKeyAr,
     interestedCopies: safeInterestedCopies,
     archiveCopies: safeArchiveCopies,
+    purpose: form.purpose,
   };
 
   const frDocProps = {
@@ -173,6 +176,7 @@ export default function WorkCertificateModal({
     signatoryKey: form.signatoryKeyFr,
     interestedCopies: safeInterestedCopies,
     archiveCopies: safeArchiveCopies,
+    purpose: form.purpose,
   };
 
   const handlePrint = async () => {
@@ -346,6 +350,76 @@ export default function WorkCertificateModal({
                     </select>
                   </div>
                 )}
+
+                {/* Document Purpose Checkboxes (ملف إداري / ملف فيزا) */}
+                <div className="pt-2 border-t border-slate-100">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    غرض الوثيقة
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label
+                      className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border text-xs font-semibold cursor-pointer select-none transition-colors ${
+                        form.purpose === "admin"
+                          ? "border-emerald-500 bg-emerald-50/70 text-emerald-800"
+                          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={form.purpose === "admin"}
+                        onChange={() =>
+                          updateField(
+                            "purpose",
+                            form.purpose === "admin" ? "" : "admin"
+                          )
+                        }
+                        className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                      />
+                      <div className="leading-tight">
+                        <div>ملف إداري</div>
+                        {lang === "fr" && (
+                          <div
+                            className="text-[10px] font-normal text-slate-500"
+                            dir="ltr"
+                          >
+                            Dossier administratif
+                          </div>
+                        )}
+                      </div>
+                    </label>
+
+                    <label
+                      className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border text-xs font-semibold cursor-pointer select-none transition-colors ${
+                        form.purpose === "visa"
+                          ? "border-emerald-500 bg-emerald-50/70 text-emerald-800"
+                          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={form.purpose === "visa"}
+                        onChange={() =>
+                          updateField(
+                            "purpose",
+                            form.purpose === "visa" ? "" : "visa"
+                          )
+                        }
+                        className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                      />
+                      <div className="leading-tight">
+                        <div>ملف فيزا</div>
+                        {lang === "fr" && (
+                          <div
+                            className="text-[10px] font-normal text-slate-500"
+                            dir="ltr"
+                          >
+                            Dossier Visa
+                          </div>
+                        )}
+                      </div>
+                    </label>
+                  </div>
+                </div>
               </div>
 
               {/* Employee & Career Fields (Language-Aware) */}

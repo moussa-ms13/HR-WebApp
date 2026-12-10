@@ -1,5 +1,6 @@
 import React, { useState, useRef, useLayoutEffect } from "react";
 import DocumentQrBadge from "./DocumentQrBadge";
+import WorkCertificateWatermark from "./WorkCertificateWatermark";
 import {
   formatOfficialDateYMD,
   getOfficialGenderPhrasing,
@@ -127,6 +128,7 @@ export default function WorkCertificateDocument({
   signatoryKey = "sub_director",
   interestedCopies = 1,
   archiveCopies = 1,
+  purpose = "admin",
 }) {
   const safeInterestedCopies = Math.max(1, parseInt(interestedCopies, 10) || 1);
   const safeArchiveCopies = Math.max(1, parseInt(archiveCopies, 10) || 1);
@@ -256,37 +258,53 @@ export default function WorkCertificateDocument({
         maxHeight: "297mm",
         backgroundColor: "#ffffff",
         color: "#000000",
-        padding: "14mm 15mm 18mm 15mm",
+        padding: "12mm 15mm 9mm 15mm",
         boxSizing: "border-box",
         fontFamily: "'Traditional Arabic', 'Amiri', 'Times New Roman', serif",
         display: "flex",
         flexDirection: "column",
         overflow: "hidden",
         position: "relative",
+        WebkitPrintColorAdjust: "exact",
+        printColorAdjust: "exact",
       }}
     >
-      {/* ══════════════ HEADER BLOCK ══════════════ */}
-      <div
-        style={{
-          textAlign: "center",
-          fontSize: "20pt",
-          fontWeight: "bold",
-          color: "#000000",
-          marginBottom: "6mm",
-        }}
-      >
-        الجمهورية الجزائرية الديمقراطية الشعبية
-      </div>
+      {/* ══════════════ CIRCULAR WATERMARK BACKGROUND ══════════════ */}
+      <WorkCertificateWatermark lang="ar" />
 
+      {/* ══════════════ FOREGROUND CONTENT LAYER ══════════════ */}
       <div
         style={{
+          position: "relative",
+          zIndex: 1,
           display: "flex",
-          justifyContent: "space-between",
-          alignItems: "flex-start",
-          direction: "ltr",
-          marginBottom: "11mm",
+          flexDirection: "column",
+          flex: 1,
+          width: "100%",
         }}
       >
+        {/* ══════════════ HEADER BLOCK ══════════════ */}
+        <div
+          style={{
+            textAlign: "center",
+            fontSize: "20pt",
+            fontWeight: "bold",
+            color: "#000000",
+            marginBottom: "5mm",
+          }}
+        >
+          الجمهورية الجزائرية الديمقراطية الشعبية
+        </div>
+
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "flex-start",
+            direction: "ltr",
+            marginBottom: "9mm",
+          }}
+        >
         {/* TOP LEFT: QR Code + Issue Date */}
         <div
           style={{
@@ -342,7 +360,7 @@ export default function WorkCertificateDocument({
       </div>
 
       {/* ══════════════ TITLE BOX (شـهـــــــــــــادة عـــمـــــــــــــل) ══════════════ */}
-      <div style={{ textAlign: "center", marginBottom: "13mm" }}>
+      <div style={{ textAlign: "center", marginBottom: "10mm" }}>
         <div
           style={{
             width: "58%",
@@ -446,7 +464,7 @@ export default function WorkCertificateDocument({
       {/* ══════════════ SIGNATURE BLOCK (LEFT) ══════════════ */}
       <div
         style={{
-          marginTop: "30px",
+          marginTop: "24px",
           paddingRight: "58%",
           textAlign: "center",
         }}
@@ -462,30 +480,170 @@ export default function WorkCertificateDocument({
         </div>
       </div>
 
-      {/* ══════════════ FOOTER (نسخة إلى:) ══════════════ */}
+      {/* ══════════════ LOWER PRE-FOOTER ROW (نسخة إلى: + جدول الغرض من الوثيقة) ══════════════ */}
       <div
         style={{
           marginTop: "auto",
-          paddingBottom: "10mm",
-          textAlign: "right",
-          fontSize: "13.5pt",
-          lineHeight: "1.6",
+          marginBottom: "4.5mm",
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "flex-end",
+          width: "100%",
+        }}
+      >
+        {/* RIGHT: نسخة إلى: */}
+        <div
+          style={{
+            textAlign: "right",
+            fontSize: "13.5pt",
+            lineHeight: "1.55",
+            color: "#000000",
+          }}
+        >
+          <div
+            style={{
+              borderTop: "1px solid #000000",
+              width: "105px",
+              paddingTop: "4px",
+              fontWeight: "bold",
+              marginBottom: "2px",
+            }}
+          >
+            نسخة إلى:
+          </div>
+          <div>- ({safeInterestedCopies}) المعني(ة).</div>
+          <div>- ({safeArchiveCopies}) ملف الأرشفة.</div>
+        </div>
+
+        {/* LEFT: Compact Purpose Table */}
+        <table
+          style={{
+            width: "212px",
+            borderCollapse: "collapse",
+            border: "1px solid #000000",
+            color: "#000000",
+            fontFamily: "'Traditional Arabic', 'Amiri', 'Times New Roman', serif",
+            fontSize: "12pt",
+            lineHeight: 1.25,
+          }}
+        >
+          <thead>
+            <tr>
+              <th
+                style={{
+                  border: "1px solid #000000",
+                  padding: "3px 8px",
+                  textAlign: "right",
+                  fontWeight: 700,
+                  color: "#000000",
+                }}
+              >
+                الغرض من الوثيقة
+              </th>
+              <th
+                style={{
+                  border: "1px solid #000000",
+                  padding: "3px 4px",
+                  width: "36px",
+                  textAlign: "center",
+                  fontWeight: 700,
+                  color: "#000000",
+                }}
+              >
+                الخانة
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td
+                style={{
+                  border: "1px solid #000000",
+                  padding: "3px 8px",
+                  textAlign: "right",
+                  fontWeight: 700,
+                  color: "#000000",
+                }}
+              >
+                ملف إداري
+              </td>
+              <td
+                style={{
+                  border: "1px solid #000000",
+                  padding: "2px 4px",
+                  width: "36px",
+                  textAlign: "center",
+                  verticalAlign: "middle",
+                  fontFamily: "'Calibri', 'Arial', sans-serif",
+                  fontSize: "13.5pt",
+                  fontWeight: 700,
+                  lineHeight: 1,
+                  color: "#000000",
+                }}
+              >
+                {purpose === "admin" ? "×" : ""}
+              </td>
+            </tr>
+            <tr>
+              <td
+                style={{
+                  border: "1px solid #000000",
+                  padding: "3px 8px",
+                  textAlign: "right",
+                  fontWeight: 700,
+                  color: "#000000",
+                }}
+              >
+                ملف فيزا
+              </td>
+              <td
+                style={{
+                  border: "1px solid #000000",
+                  padding: "2px 4px",
+                  width: "36px",
+                  textAlign: "center",
+                  verticalAlign: "middle",
+                  fontFamily: "'Calibri', 'Arial', sans-serif",
+                  fontSize: "13.5pt",
+                  fontWeight: 700,
+                  lineHeight: 1,
+                  color: "#000000",
+                }}
+              >
+                {purpose === "visa" ? "×" : ""}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      {/* ══════════════ OFFICIAL BOTTOM CONTACT & ADDRESS FOOTER ══════════════ */}
+      <div
+        style={{
+          paddingTop: "6px",
+          borderTop: "1px solid #000000",
+          textAlign: "center",
+          fontFamily: "'Calibri', 'Arial', 'Segoe UI', sans-serif",
+          fontSize: "9pt",
+          fontWeight: 600,
+          lineHeight: 1.4,
           color: "#000000",
         }}
       >
-        <div
-          style={{
-            borderTop: "1px solid #000000",
-            width: "105px",
-            paddingTop: "4px",
-            fontWeight: "bold",
-            marginBottom: "2px",
-          }}
-        >
-          نسخة إلى:
+        <div>الحي الإداري، حي مداحي - الشلف</div>
+        <div>
+          الهاتف/الفاكس:{" "}
+          <span dir="ltr" style={{ unicodeBidi: "isolate" }}>
+            +213(0)20 65 39 99
+          </span>
         </div>
-        <div>- ({safeInterestedCopies}) المعني(ة).</div>
-        <div>- ({safeArchiveCopies}) ملف الأرشفة.</div>
+        <div>
+          البريد الإلكتروني:{" "}
+          <span dir="ltr" style={{ unicodeBidi: "isolate" }}>
+            drdn-chlef@dgdn.gov.dz
+          </span>
+        </div>
+      </div>
       </div>
     </div>
   );

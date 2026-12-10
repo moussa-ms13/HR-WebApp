@@ -1,5 +1,6 @@
 import React from "react";
 import DocumentQrBadge from "./DocumentQrBadge";
+import WorkCertificateWatermark from "./WorkCertificateWatermark";
 import { generateOfficialRefCode } from "./officialDocumentUtils";
 import {
   formatFrenchDateDMY,
@@ -41,6 +42,7 @@ export default function WorkCertificateFrDocument({
   signatoryKey = "le_directeur",
   interestedCopies = 1,
   archiveCopies = 1,
+  purpose = "admin",
 }) {
   const safeInterestedCopies = Math.max(1, parseInt(interestedCopies, 10) || 1);
   const safeArchiveCopies = Math.max(1, parseInt(archiveCopies, 10) || 1);
@@ -102,7 +104,7 @@ export default function WorkCertificateFrDocument({
         maxHeight: "297mm",
         backgroundColor: "#ffffff",
         color: "#000000",
-        padding: "14mm 18mm 16mm 18mm",
+        padding: "12mm 18mm 9mm 18mm",
         boxSizing: "border-box",
         fontFamily: "'Calibri', 'Arial', 'Segoe UI', sans-serif",
         display: "flex",
@@ -111,33 +113,49 @@ export default function WorkCertificateFrDocument({
         position: "relative",
         direction: "ltr",
         textAlign: "left",
+        WebkitPrintColorAdjust: "exact",
+        printColorAdjust: "exact",
       }}
     >
-      {/* ══════════════ TOP CENTER REPUBLIC HEADER ══════════════ */}
-      <div
-        style={{
-          textAlign: "center",
-          fontSize: "12pt",
-          fontWeight: "bold",
-          textTransform: "uppercase",
-          letterSpacing: "0.3px",
-          color: "#000000",
-          marginBottom: "8mm",
-        }}
-      >
-        REPUBLIQUE ALGERIENNE DEMOCRATIQUE ET POPULAIRE
-      </div>
+      {/* ══════════════ CIRCULAR WATERMARK BACKGROUND ══════════════ */}
+      <WorkCertificateWatermark lang="fr" />
 
-      {/* ══════════════ HEADER ROW (LEFT: HIERARCHY & REF | RIGHT: QR & DATE) ══════════════ */}
+      {/* ══════════════ FOREGROUND CONTENT LAYER ══════════════ */}
       <div
         style={{
+          position: "relative",
+          zIndex: 1,
           display: "flex",
-          justifyContent: "space-between",
-          alignItems: "flex-start",
-          direction: "ltr",
-          marginBottom: "14mm",
+          flexDirection: "column",
+          flex: 1,
+          width: "100%",
         }}
       >
+        {/* ══════════════ TOP CENTER REPUBLIC HEADER ══════════════ */}
+        <div
+          style={{
+            textAlign: "center",
+            fontSize: "12pt",
+            fontWeight: "bold",
+            textTransform: "uppercase",
+            letterSpacing: "0.3px",
+            color: "#000000",
+            marginBottom: "7mm",
+          }}
+        >
+          REPUBLIQUE ALGERIENNE DEMOCRATIQUE ET POPULAIRE
+        </div>
+
+        {/* ══════════════ HEADER ROW (LEFT: HIERARCHY & REF | RIGHT: QR & DATE) ══════════════ */}
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "flex-start",
+            direction: "ltr",
+            marginBottom: "11mm",
+          }}
+        >
         {/* TOP LEFT: Directorate Hierarchy & Ref Number */}
         <div
           style={{
@@ -186,7 +204,7 @@ export default function WorkCertificateFrDocument({
       </div>
 
       {/* ══════════════ TITLE BOX (ATTESTATION DE TRAVAIL) ══════════════ */}
-      <div style={{ textAlign: "center", margin: "10px 0 32px 0" }}>
+      <div style={{ textAlign: "center", margin: "8px 0 26px 0" }}>
         <div
           style={{
             display: "inline-block",
@@ -298,7 +316,7 @@ export default function WorkCertificateFrDocument({
       {/* ══════════════ SIGNATURE BLOCK (RIGHT SIDE) ══════════════ */}
       <div
         style={{
-          marginTop: "42px",
+          marginTop: "36px",
           paddingLeft: "58%",
           textAlign: "center",
         }}
@@ -315,28 +333,156 @@ export default function WorkCertificateFrDocument({
         </div>
       </div>
 
-      {/* ══════════════ BOTTOM LEFT COPY BLOCK (FINAL ELEMENT) ══════════════ */}
+      {/* ══════════════ LOWER PRE-FOOTER ROW (Copie à : + Purpose Table) ══════════════ */}
       <div
         style={{
           marginTop: "auto",
-          paddingBottom: "14mm",
-          textAlign: "left",
-          fontSize: "9.5pt",
-          lineHeight: "1.55",
+          marginBottom: "4.5mm",
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "flex-end",
+          width: "100%",
+        }}
+      >
+        {/* LEFT: Copie à : */}
+        <div
+          style={{
+            textAlign: "left",
+            fontSize: "9.5pt",
+            lineHeight: "1.55",
+            color: "#000000",
+          }}
+        >
+          <div
+            style={{
+              fontWeight: "bold",
+              textDecoration: "underline",
+              marginBottom: "2px",
+            }}
+          >
+            Copie à :
+          </div>
+          <div>1- ({safeInterestedCopies} Or.) Intéressé(e).</div>
+          <div>2- ({safeArchiveCopies} Cp.) Dossier d&apos;archive</div>
+        </div>
+
+        {/* RIGHT: Compact Purpose Table */}
+        <table
+          style={{
+            width: "222px",
+            borderCollapse: "collapse",
+            border: "1px solid #000000",
+            color: "#000000",
+            fontFamily: "'Calibri', 'Arial', 'Segoe UI', sans-serif",
+            fontSize: "9.5pt",
+            lineHeight: 1.25,
+          }}
+        >
+          <thead>
+            <tr>
+              <th
+                style={{
+                  border: "1px solid #000000",
+                  padding: "3px 8px",
+                  textAlign: "left",
+                  fontWeight: 700,
+                  color: "#000000",
+                }}
+              >
+                Objet de l&apos;attestation
+              </th>
+              <th
+                style={{
+                  border: "1px solid #000000",
+                  padding: "3px 4px",
+                  width: "36px",
+                  textAlign: "center",
+                  fontWeight: 700,
+                  color: "#000000",
+                }}
+              >
+                Choix
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td
+                style={{
+                  border: "1px solid #000000",
+                  padding: "3px 8px",
+                  textAlign: "left",
+                  fontWeight: 600,
+                  color: "#000000",
+                }}
+              >
+                Dossier administratif
+              </td>
+              <td
+                style={{
+                  border: "1px solid #000000",
+                  padding: "2px 4px",
+                  width: "36px",
+                  textAlign: "center",
+                  verticalAlign: "middle",
+                  fontSize: "13.5pt",
+                  fontWeight: 700,
+                  lineHeight: 1,
+                  color: "#000000",
+                }}
+              >
+                {purpose === "admin" ? "×" : ""}
+              </td>
+            </tr>
+            <tr>
+              <td
+                style={{
+                  border: "1px solid #000000",
+                  padding: "3px 8px",
+                  textAlign: "left",
+                  fontWeight: 600,
+                  color: "#000000",
+                }}
+              >
+                Dossier Visa
+              </td>
+              <td
+                style={{
+                  border: "1px solid #000000",
+                  padding: "2px 4px",
+                  width: "36px",
+                  textAlign: "center",
+                  verticalAlign: "middle",
+                  fontSize: "13.5pt",
+                  fontWeight: 700,
+                  lineHeight: 1,
+                  color: "#000000",
+                }}
+              >
+                {purpose === "visa" ? "×" : ""}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      {/* ══════════════ OFFICIAL BOTTOM CONTACT & ADDRESS FOOTER ══════════════ */}
+      <div
+        style={{
+          paddingTop: "6px",
+          borderTop: "1px solid #000000",
+          textAlign: "center",
+          fontFamily: "'Calibri', 'Arial', 'Segoe UI', sans-serif",
+          fontSize: "9pt",
+          fontWeight: 600,
+          lineHeight: 1.4,
           color: "#000000",
         }}
       >
-        <div
-          style={{
-            fontWeight: "bold",
-            textDecoration: "underline",
-            marginBottom: "2px",
-          }}
-        >
-          Copie à :
-        </div>
-        <div>1- ({safeInterestedCopies} Or.) Intéressé(e).</div>
-        <div>2- ({safeArchiveCopies} Cp.) Dossier d&apos;archive</div>
+        <div>Cité Administrative Hay Medahi CHLEF</div>
+        <div>Téléphone/Fax: +213(0)20 65 39 99</div>
+        <div>Email: drdn-chlef@dgdn.gov.dz</div>
+      </div>
       </div>
     </div>
   );
