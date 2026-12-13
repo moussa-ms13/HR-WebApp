@@ -34,7 +34,7 @@ const EmployeeModal = ({ isOpen, onClose, employee, onSuccess }) => {
   const [removeExistingImage, setRemoveExistingImage] = useState(false);
 
   const initialFormData = {
-    Name: '', LastName: '', LastNameFr: '', NameFr: '', DateOfBirth: '', PlaceOfBirth: '',
+    Name: '', LastName: '', LastNameFr: '', NameFr: '', DateOfBirth: '', isBirthDatePresumed: false, birthYear: '', PlaceOfBirth: '',
     Gender: '', MaritalStatus: '',
     NumberOfChildren: 0, PhoneNumber: '', Address: '', Email: '',
     NIN: '', SIS: '',
@@ -84,6 +84,9 @@ const EmployeeModal = ({ isOpen, onClose, employee, onSuccess }) => {
   const buildFormDataFromEmployee = (emp) => {
     const job = jobTitles.find(j => String(j.Id) === String(emp.JobTitleId)) || emp.JobTitle;
     const isContr = isContractualJob(job) || emp.EmployeeStatus === 'متعاقد';
+    const formattedDob = formatDateForInput(emp.DateOfBirth);
+    const presumedDob = Boolean(emp.IsBirthDatePresumed || emp.isBirthDatePresumed);
+    const extractedYear = formattedDob ? formattedDob.slice(0, 4) : '';
     return {
       ...initialFormData,
       ...emp,
@@ -96,7 +99,9 @@ const EmployeeModal = ({ isOpen, onClose, employee, onSuccess }) => {
       JobTitleId: emp.JobTitleId ?? '',
       Degree: emp.Degree ?? 0,
       NumberOfChildren: emp.NumberOfChildren || 0,
-      DateOfBirth: formatDateForInput(emp.DateOfBirth),
+      DateOfBirth: formattedDob,
+      isBirthDatePresumed: presumedDob,
+      birthYear: extractedYear,
       InstallationDate: formatDateForInput(emp.InstallationDate),
       LastDegreeDate: formatDateForInput(emp.LastDegreeDate),
       AssignedPosition: isContr ? '' : (emp.AssignedPosition || ''),
@@ -302,6 +307,15 @@ const EmployeeModal = ({ isOpen, onClose, employee, onSuccess }) => {
       const curJob = jobTitles.find(j => String(j.Id) === String(formData.JobTitleId));
       const isContr = (curJob && isContractualJob(curJob)) || formData.EmployeeStatus === 'متعاقد';
 
+      let normalizedDob = formData.DateOfBirth || null;
+      if (formData.isBirthDatePresumed) {
+        const cleanYear = String(formData.birthYear || formData.DateOfBirth || '').trim().slice(0, 4);
+        if (!/^\d{4}$/.test(cleanYear) || Number(cleanYear) < 1930 || Number(cleanYear) > 2015) {
+          throw new Error('يرجى إدخال سنة ميلاد صحيحة من 4 أرقام (بين 1930 و 2015) لتاريخ الميلاد المميز');
+        }
+        normalizedDob = `${cleanYear}-01-01`;
+      }
+
       const payload = {
         ...formData,
         Gender: formData.Gender || '',
@@ -311,7 +325,8 @@ const EmployeeModal = ({ isOpen, onClose, employee, onSuccess }) => {
         Degree: Number(formData.Degree) || 0,
         NumberOfChildren: Number(formData.NumberOfChildren) || 0,
         IsProfileComplete: formData.isProfileComplete || false,
-        DateOfBirth: formData.DateOfBirth || null,
+        DateOfBirth: normalizedDob,
+        IsBirthDatePresumed: Boolean(formData.isBirthDatePresumed),
         InstallationDate: formData.InstallationDate || null,
         LastDegreeDate: formData.LastDegreeDate || null,
         ConfirmationDate: isContr ? null : (formData.ConfirmationDate || null),
@@ -548,8 +563,76 @@ const EmployeeModal = ({ isOpen, onClose, employee, onSuccess }) => {
                         </select>
                       </div>
                       <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-1">تاريخ الميلاد</label>
-                        <input type="date" name="DateOfBirth" value={formData.DateOfBirth} onChange={handleChange} className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm" />
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <label className="block text-sm font-medium text-slate-700">تاريخ الميلاد</label>
+                          <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(formData.isBirthDatePresumed)}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setFormData((prev) => {
+                                  const yr =
+                                    prev.birthYear ||
+                                    (prev.DateOfBirth ? String(prev.DateOfBirth).slice(0, 4) : '');
+                                  return {
+                                    ...prev,
+                                    isBirthDatePresumed: checked,
+                                    birthYear: yr,
+                                    DateOfBirth:
+                                      checked && /^\d{4}$/.test(yr)
+                                        ? `${yr}-01-01`
+                                        : prev.DateOfBirth,
+                                  };
+                                });
+                              }}
+                              className="w-3.5 h-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                            />
+                            <span>تاريخ ميلاد مميز (السنة فقط)</span>
+                          </label>
+                        </div>
+
+                        {formData.isBirthDatePresumed ? (
+                          <div className="relative flex items-center">
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              dir="ltr"
+                              placeholder="مثال: 1974"
+                              maxLength={4}
+                              value={formData.birthYear || ''}
+                              onChange={(e) => {
+                                const digits = e.target.value.replace(/\D/g, '').slice(0, 4);
+                                setFormData((prev) => ({
+                                  ...prev,
+                                  birthYear: digits,
+                                  DateOfBirth: digits.length === 4 ? `${digits}-01-01` : '',
+                                }));
+                              }}
+                              className="w-full px-3 py-2 border border-emerald-300 bg-emerald-50/30 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-sm font-semibold text-right pl-24"
+                            />
+                            {/^\d{4}$/.test(formData.birthYear || '') && (
+                              <span className="absolute left-2 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 pointer-events-none">
+                                مميز {formData.birthYear}
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <input
+                            type="date"
+                            name="DateOfBirth"
+                            value={formData.DateOfBirth}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setFormData((prev) => ({
+                                ...prev,
+                                DateOfBirth: val,
+                                birthYear: val ? val.slice(0, 4) : prev.birthYear,
+                              }));
+                            }}
+                            className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                          />
+                        )}
                       </div>
                       <div>
                         <label className="block text-sm font-medium text-slate-700 mb-1">مكان الميلاد</label>

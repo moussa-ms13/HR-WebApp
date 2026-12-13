@@ -93,18 +93,85 @@ export const normalizeEmbeddedDates = (text) => {
 };
 
 /**
+ * Safely extracts a 4-digit birth year (> 1900) from a Date, ISO string, YYYY, YYYY-MM-DD, or DD/MM/YYYY value.
+ * @param {string|number|Date|null|undefined} value
+ * @returns {string} 4-digit year string (e.g. "1974") or ""
+ */
+export const extractBirthYear = (value) => {
+  if (value === null || value === undefined || value === '') return '';
+  if (typeof value === 'number') {
+    return value > 1900 && value <= 2100 ? String(value) : '';
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed || trimmed === '—' || trimmed === '-') return '';
+    const leadingYear = trimmed.match(/^(\d{4})(?:$|[/-]|T|\s)/);
+    if (leadingYear) {
+      const y = parseInt(leadingYear[1], 10);
+      return y > 1900 && y <= 2100 ? leadingYear[1] : '';
+    }
+    const dmy = trimmed.match(/^\d{1,2}[/-]\d{1,2}[/-](\d{4})/);
+    if (dmy) {
+      const y = parseInt(dmy[1], 10);
+      return y > 1900 && y <= 2100 ? dmy[1] : '';
+    }
+  }
+  const d = value instanceof Date ? value : new Date(value);
+  if (isNaN(d.getTime())) return '';
+  const y = d.getUTCFullYear();
+  return y > 1900 && y <= 2100 ? String(y) : '';
+};
+
+/**
+ * Formats an employee's birth date supporting Algerian Civil Status presumed / year-only dates ("مميز YYYY").
+ * @param {string|Date|null|undefined} dateOfBirth
+ * @param {boolean} [isPresumed=false]
+ * @param {'ar'|'fr'} [lang='ar']
+ * @param {string} [fallback='—']
+ * @returns {string}
+ */
+export const formatBirthDate = (dateOfBirth, isPresumed = false, lang = 'ar', fallback = '—') => {
+  if (!dateOfBirth) return fallback;
+  if (isPresumed) {
+    const year = extractBirthYear(dateOfBirth);
+    if (!year) return fallback;
+    return lang === 'fr' ? `en ${year} (présumé)` : `مميز ${year}`;
+  }
+  if (lang === 'fr') {
+    const ymd = formatDate(dateOfBirth, '');
+    if (!ymd) return fallback;
+    const parts = ymd.split('/');
+    return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : ymd;
+  }
+  return formatDate(dateOfBirth, fallback);
+};
+
+/**
  * RTL-safe date display component.
  * Wraps the formatted YYYY/MM/DD date string in a dir="ltr" span to prevent
  * Bidi engine punctuation/slash flipping while respecting Arabic layout.
+ * When `isPresumed` is true, renders "مميز YYYY" cleanly in RTL.
  * Pure JS (no JSX) so it is compatible in standard .js files.
  * 
  * @param {object} props
  * @param {string|Date} props.value - The raw date value
  * @param {boolean} [props.showTime=false] - Whether to include HH:mm
+ * @param {boolean} [props.isPresumed=false] - Whether the birth date is year-only presumed ("مميز")
  * @param {string} [props.fallback="—"] - Fallback string if value is empty/null
  * @param {string} [props.className] - Additional CSS classes
  */
-export const DateText = ({ value, showTime = false, fallback = '—', className = '' }) => {
+export const DateText = ({ value, showTime = false, isPresumed = false, fallback = '—', className = '' }) => {
+  if (isPresumed) {
+    const presumedText = formatBirthDate(value, true, 'ar', fallback);
+    return React.createElement(
+      'span',
+      {
+        dir: 'rtl',
+        className: `inline-block text-right ${className}`,
+      },
+      presumedText
+    );
+  }
   const formatted = showTime ? formatDateTime(value, fallback) : formatDate(value, fallback);
   return React.createElement(
     'span',
@@ -165,6 +232,8 @@ export const addOneDay = (dateInput) => {
 export default {
   formatDate,
   formatDateTime,
+  extractBirthYear,
+  formatBirthDate,
   normalizeEmbeddedDates,
   addOneDay,
   DateText,

@@ -44,6 +44,7 @@ export default function WorkCertificateModal({
     issueDate: getTodayIsoDate(),
     gender: "ذكر",
     birthDate: "",
+    isBirthDatePresumed: false,
     firstHireDate: "",
     interestedCopies: 1,
     archiveCopies: 1,
@@ -93,6 +94,7 @@ export default function WorkCertificateModal({
       issueDate: prev.issueDate || getTodayIsoDate(),
       gender: resolvedEmployee.Gender || "ذكر",
       birthDate: toIsoDateInput(resolvedEmployee.DateOfBirth),
+      isBirthDatePresumed: Boolean(resolvedEmployee.IsBirthDatePresumed),
       firstHireDate: toIsoDateInput(
         resolvedEmployee.FirstHireDate || resolvedEmployee.InstallationDate
       ),
@@ -146,6 +148,7 @@ export default function WorkCertificateModal({
     fullName: form.fullNameAr,
     gender: form.gender,
     birthDate: form.birthDate,
+    isBirthDatePresumed: Boolean(form.isBirthDatePresumed),
     birthPlace: form.birthPlaceAr,
     jobTitle: form.jobTitleAr,
     directorate: form.directorateAr,
@@ -164,6 +167,7 @@ export default function WorkCertificateModal({
     fullNameFr: form.fullNameFr,
     gender: form.gender,
     birthDate: form.birthDate,
+    isBirthDatePresumed: Boolean(form.isBirthDatePresumed),
     birthPlaceFr: form.birthPlaceFr,
     rankFr: form.rankFr,
     directorateFr: form.directorateFr,
@@ -477,15 +481,68 @@ export default function WorkCertificateModal({
 
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      تاريخ الميلاد
-                    </label>
-                    <input
-                      type="date"
-                      value={form.birthDate}
-                      onChange={(e) => updateField("birthDate", e.target.value)}
-                      className="w-full px-2 py-1.5 text-sm border border-slate-300 rounded-lg focus:ring-1 focus:ring-emerald-500 outline-none"
-                    />
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        تاريخ الميلاد
+                      </label>
+                      <label className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(form.isBirthDatePresumed)}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setForm((prev) => {
+                              const yr = prev.birthDate
+                                ? String(prev.birthDate).slice(0, 4)
+                                : "";
+                              return {
+                                ...prev,
+                                isBirthDatePresumed: checked,
+                                birthDate:
+                                  checked && /^\d{4}$/.test(yr)
+                                    ? `${yr}-01-01`
+                                    : prev.birthDate,
+                              };
+                            });
+                          }}
+                          className="w-3.5 h-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                        />
+                        <span>مميز</span>
+                      </label>
+                    </div>
+                    {form.isBirthDatePresumed ? (
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        dir="ltr"
+                        maxLength={4}
+                        placeholder="مثال: 1974"
+                        value={
+                          form.birthDate ? String(form.birthDate).slice(0, 4) : ""
+                        }
+                        onChange={(e) => {
+                          const digits = e.target.value
+                            .replace(/\D/g, "")
+                            .slice(0, 4);
+                          updateField(
+                            "birthDate",
+                            digits.length === 4 ? `${digits}-01-01` : digits
+                          );
+                        }}
+                        className="w-full px-2.5 py-1.5 text-sm font-semibold border border-emerald-300 bg-emerald-50/40 rounded-lg focus:ring-1 focus:ring-emerald-500 outline-none text-right"
+                      />
+                    ) : (
+                      <input
+                        type="date"
+                        value={
+                          /^\d{4}-\d{2}-\d{2}$/.test(form.birthDate || "")
+                            ? form.birthDate
+                            : ""
+                        }
+                        onChange={(e) => updateField("birthDate", e.target.value)}
+                        className="w-full px-2 py-1.5 text-sm border border-slate-300 rounded-lg focus:ring-1 focus:ring-emerald-500 outline-none"
+                      />
+                    )}
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">

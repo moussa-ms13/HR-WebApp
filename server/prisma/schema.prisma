@@ -60,8 +60,9 @@ model Employees {
   LastName          String             @db.NVarChar(100)
   LastNameFr        String?            @db.NVarChar(150)
   NameFr            String?            @db.NVarChar(150)
-  DateOfBirth       DateTime
-  PlaceOfBirth      String             @db.NVarChar(Max)
+  DateOfBirth         DateTime
+  IsBirthDatePresumed Boolean            @default(false)
+  PlaceOfBirth        String             @db.NVarChar(Max)
   Gender            String             @db.NVarChar(Max)
   MaritalStatus     String             @db.NVarChar(Max)
   ProfileImagePath  String             @db.NVarChar(Max)

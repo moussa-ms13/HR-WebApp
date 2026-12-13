@@ -4,6 +4,7 @@ import {
   formatOfficialDateYMD,
   generateOfficialRefCode,
 } from "./officialDocumentUtils";
+import { extractBirthYear } from "../../utils/formatDate";
 
 export const WORK_DECL_SIGNATORIES = {
   sub_director: {
@@ -86,6 +87,7 @@ export default function WorkDeclarationDocument({
   fullName = "",
   gender = "ذكر",
   birthDate = "",
+  isBirthDatePresumed = false,
   birthPlace = "",
   jobTitle = "",
   directorate = "",
@@ -107,6 +109,7 @@ export default function WorkDeclarationDocument({
     WORK_DECL_SIGNATORIES[signatoryKey] || WORK_DECL_SIGNATORIES.sub_director;
 
   const formattedBirthDate = formatOfficialDateYMD(birthDate, "..../../..");
+  const presumedBirthYear = extractBirthYear(birthDate) || "....";
   const formattedStartDate = formatOfficialDateYMD(startDate, "..../../..");
   const formattedEndDate = formatOfficialDateYMD(endDate, "..../../..");
   const formattedIssueDate = formatOfficialDateYMD(issueDate, "..../../..");
@@ -307,7 +310,13 @@ export default function WorkDeclarationDocument({
           }}
         >
           <span>- {isFemale ? "المزدادة في:" : "المزداد في:"} </span>
-          <LtrDate value={formattedBirthDate} bold />{" "}
+          {isBirthDatePresumed ? (
+            <strong style={{ fontWeight: "bold", color: "#000000" }}>
+              مميز <LtrDate value={presumedBirthYear} bold />
+            </strong>
+          ) : (
+            <LtrDate value={formattedBirthDate} bold />
+          )}{" "}
           <span>{formatAttachedBirthPlace(birthPlace)} .</span>
         </div>
 

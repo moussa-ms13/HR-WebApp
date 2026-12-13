@@ -84,6 +84,8 @@ const ProfileOverviewTab = ({ employee, onRefresh }) => {
       PhoneNumber: employee.PhoneNumber || '',
       Email: employee.Email || '',
       DateOfBirth: sanitizeDate(employee.DateOfBirth),
+      IsBirthDatePresumed: Boolean(employee.IsBirthDatePresumed),
+      birthYear: sanitizeDate(employee.DateOfBirth) ? sanitizeDate(employee.DateOfBirth).slice(0, 4) : '',
       PlaceOfBirth: employee.PlaceOfBirth || '',
       MaritalStatus:
         employee.MaritalStatus && employee.MaritalStatus !== 'غير محدد'
@@ -152,6 +154,17 @@ const ProfileOverviewTab = ({ employee, onRefresh }) => {
   const handleSave = async () => {
     setIsSaving(true);
     try {
+      let normalizedDob = editData.DateOfBirth || null;
+      if (editData.IsBirthDatePresumed) {
+        const cleanYear = String(editData.birthYear || editData.DateOfBirth || '').trim().slice(0, 4);
+        if (!/^\d{4}$/.test(cleanYear) || Number(cleanYear) < 1930 || Number(cleanYear) > 2015) {
+          toast.warning('يرجى إدخال سنة ميلاد صحيحة من 4 أرقام (بين 1930 و 2015) لتاريخ الميلاد المميز');
+          setIsSaving(false);
+          return;
+        }
+        normalizedDob = `${cleanYear}-01-01`;
+      }
+
       const payload = {
         ...editData,
         Gender: editData.Gender || '',
@@ -160,7 +173,8 @@ const ProfileOverviewTab = ({ employee, onRefresh }) => {
         JobTitleId: Number(editData.JobTitleId) || 0,
         Degree: Number(editData.Degree) ?? 0,
         NumberOfChildren: Number(editData.NumberOfChildren) || 0,
-        DateOfBirth: editData.DateOfBirth || null,
+        DateOfBirth: normalizedDob,
+        IsBirthDatePresumed: Boolean(editData.IsBirthDatePresumed),
         InstallationDate: editData.InstallationDate || null,
         LastDegreeDate: editData.LastDegreeDate || null,
         ConfirmationDate: isContractual ? null : (editData.ConfirmationDate || null),
@@ -318,17 +332,81 @@ const ProfileOverviewTab = ({ employee, onRefresh }) => {
             )}
           </div>
           <div>
-            <span className="block text-xs font-medium text-gray-400 mb-1">تاريخ الميلاد</span>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <span className="block text-xs font-medium text-gray-400">تاريخ الميلاد</span>
+              {isEditing && (
+                <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editData.IsBirthDatePresumed)}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setEditData((prev) => {
+                        const yr =
+                          prev.birthYear ||
+                          (prev.DateOfBirth ? String(prev.DateOfBirth).slice(0, 4) : '');
+                        return {
+                          ...prev,
+                          IsBirthDatePresumed: checked,
+                          birthYear: yr,
+                          DateOfBirth:
+                            checked && /^\d{4}$/.test(yr) ? `${yr}-01-01` : prev.DateOfBirth,
+                        };
+                      });
+                    }}
+                    className="w-3.5 h-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                  />
+                  <span>تاريخ ميلاد مميز (السنة فقط)</span>
+                </label>
+              )}
+            </div>
             {isEditing ? (
-              <input
-                value={editData.DateOfBirth}
-                onChange={(e) => editField('DateOfBirth', e.target.value)}
-                type="date"
-                className="w-full px-3 py-1.5 border border-slate-300 rounded-lg text-sm outline-none focus:ring-1 focus:ring-emerald-300"
-              />
+              editData.IsBirthDatePresumed ? (
+                <div className="relative flex items-center">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    dir="ltr"
+                    placeholder="مثال: 1974"
+                    maxLength={4}
+                    value={editData.birthYear || ''}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, '').slice(0, 4);
+                      setEditData((prev) => ({
+                        ...prev,
+                        birthYear: digits,
+                        DateOfBirth: digits.length === 4 ? `${digits}-01-01` : '',
+                      }));
+                    }}
+                    className="w-full px-3 py-1.5 border border-emerald-300 bg-emerald-50/30 rounded-lg text-sm font-semibold text-right pl-24 outline-none focus:ring-1 focus:ring-emerald-400"
+                  />
+                  {/^\d{4}$/.test(editData.birthYear || '') && (
+                    <span className="absolute left-2 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 pointer-events-none">
+                      مميز {editData.birthYear}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <input
+                  value={editData.DateOfBirth}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setEditData((prev) => ({
+                      ...prev,
+                      DateOfBirth: val,
+                      birthYear: val ? val.slice(0, 4) : prev.birthYear,
+                    }));
+                  }}
+                  type="date"
+                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg text-sm outline-none focus:ring-1 focus:ring-emerald-300"
+                />
+              )
             ) : (
               <span className="block font-semibold text-slate-800">
-                <DateText value={employee.DateOfBirth} />
+                <DateText
+                  value={employee.DateOfBirth}
+                  isPresumed={Boolean(employee.IsBirthDatePresumed)}
+                />
               </span>
             )}
           </div>

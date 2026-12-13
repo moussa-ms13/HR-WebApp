@@ -5,6 +5,8 @@
 export {
   formatDate,
   formatDateTime,
+  extractBirthYear,
+  formatBirthDate,
   normalizeEmbeddedDates,
   addOneDay,
   DateText,

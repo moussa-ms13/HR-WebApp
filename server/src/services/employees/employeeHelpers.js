@@ -17,6 +17,8 @@ const EMPLOYEE_LIST_SELECT = Object.freeze({
   LastName: true,
   LastNameFr: true,
   NameFr: true,
+  DateOfBirth: true,
+  IsBirthDatePresumed: true,
   Gender: true,
   Province: true,
   Directorate: true,
@@ -56,6 +58,7 @@ const EMPLOYEE_DETAIL_SELECT = Object.freeze({
   LastNameFr: true,
   NameFr: true,
   DateOfBirth: true,
+  IsBirthDatePresumed: true,
   PlaceOfBirth: true,
   Gender: true,
   MaritalStatus: true,
@@ -117,6 +120,7 @@ const EMPLOYEE_SUMMARY_SELECT = Object.freeze({
   LastNameFr: true,
   NameFr: true,
   DateOfBirth: true,
+  IsBirthDatePresumed: true,
   PlaceOfBirth: true,
   Gender: true,
   MaritalStatus: true,
@@ -311,6 +315,88 @@ function resolveStatutoryStatus(employmentCategory, requestedStatus = "مرسم"
   return "مرسم";
 }
 
+/**
+ * Normalizes DateOfBirth and IsBirthDatePresumed inputs safely.
+ * Supports Algerian civil status year-only / presumed birth dates ("مميز YYYY")
+ * stored canonically as YYYY-01-01T00:00:00.000Z with IsBirthDatePresumed = true.
+ * @param {object} data
+ * @param {object} [existing]
+ * @returns {{ dateOfBirth: Date, isBirthDatePresumed: boolean }}
+ */
+function normalizeBirthDateInput(data = {}, existing = null) {
+  const defaultDate = new Date("1900-01-01T00:00:00.000Z");
+  const rawFlag =
+    data.IsBirthDatePresumed !== undefined
+      ? data.IsBirthDatePresumed
+      : data.isBirthDatePresumed;
+
+  const isBirthDatePresumed =
+    rawFlag !== undefined
+      ? Boolean(rawFlag === true || rawFlag === 1 || rawFlag === "true" || rawFlag === "1")
+      : Boolean(existing?.IsBirthDatePresumed);
+
+  const rawDob = data.DateOfBirth !== undefined ? data.DateOfBirth : data.birthYear;
+
+  if (isBirthDatePresumed) {
+    let year = null;
+    if (rawDob !== undefined && rawDob !== null && String(rawDob).trim() !== "") {
+      const s = String(rawDob).trim();
+      const ym = s.match(/^(\d{4})/);
+      if (ym) {
+        year = parseInt(ym[1], 10);
+      } else {
+        const parsed = new Date(rawDob);
+        if (!isNaN(parsed.getTime())) year = parsed.getUTCFullYear();
+      }
+    } else if (existing?.DateOfBirth) {
+      const existingDate = new Date(existing.DateOfBirth);
+      if (!isNaN(existingDate.getTime())) year = existingDate.getUTCFullYear();
+    }
+
+    if (year && year > 1900 && year <= 2100) {
+      return {
+        dateOfBirth: new Date(`${String(year).padStart(4, "0")}-01-01T00:00:00.000Z`),
+        isBirthDatePresumed: true,
+      };
+    }
+    return {
+      dateOfBirth: existing?.DateOfBirth ? new Date(existing.DateOfBirth) : defaultDate,
+      isBirthDatePresumed: true,
+    };
+  }
+
+  // Standard full birth date (IsBirthDatePresumed = false)
+  if (data.DateOfBirth !== undefined) {
+    if (!data.DateOfBirth) {
+      return {
+        dateOfBirth: existing?.DateOfBirth ? new Date(existing.DateOfBirth) : defaultDate,
+        isBirthDatePresumed: false,
+      };
+    }
+    const s = String(data.DateOfBirth).trim();
+    if (/^\d{4}$/.test(s)) {
+      return {
+        dateOfBirth: new Date(`${s}-01-01T00:00:00.000Z`),
+        isBirthDatePresumed: false,
+      };
+    }
+    const parsed = new Date(data.DateOfBirth);
+    return {
+      dateOfBirth: !isNaN(parsed.getTime())
+        ? parsed
+        : existing?.DateOfBirth
+        ? new Date(existing.DateOfBirth)
+        : defaultDate,
+      isBirthDatePresumed: false,
+    };
+  }
+
+  return {
+    dateOfBirth: existing?.DateOfBirth ? new Date(existing.DateOfBirth) : defaultDate,
+    isBirthDatePresumed: false,
+  };
+}
+
 module.exports = {
   EMPLOYEE_LIST_SELECT,
   EMPLOYEE_SEARCH_SELECT,
@@ -318,6 +404,7 @@ module.exports = {
   EMPLOYEE_SUMMARY_SELECT,
   SORT_MAPPING,
   normalizeFrenchNames,
+  normalizeBirthDateInput,
   computeProfileCompleteness,
   validateEmployeeCreation,
   resolveStatutoryStatus,

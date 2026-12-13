@@ -78,6 +78,8 @@ function buildDirectoryEntry(emp, hasExit, jobMap) {
     LastName: emp.LastName,
     LastNameFr: emp.LastNameFr,
     NameFr: emp.NameFr,
+    DateOfBirth: emp.DateOfBirth,
+    IsBirthDatePresumed: Boolean(emp.IsBirthDatePresumed),
     Gender: emp.Gender,
     Province: emp.Province,
     Directorate: emp.Directorate,

@@ -84,6 +84,7 @@ async function fetchNominalReport(baseWhere, filters, limit) {
           LastNameFr: true,
           NIN: true,
           DateOfBirth: true,
+          IsBirthDatePresumed: true,
           PlaceOfBirth: true,
           Gender: true,
           MaritalStatus: true,

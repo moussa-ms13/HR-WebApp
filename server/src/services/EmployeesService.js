@@ -17,6 +17,7 @@ const {
   EMPLOYEE_DETAIL_SELECT,
   EMPLOYEE_SUMMARY_SELECT,
   normalizeFrenchNames,
+  normalizeBirthDateInput,
   computeProfileCompleteness,
   validateEmployeeCreation,
   resolveStatutoryStatus,
@@ -132,6 +133,7 @@ class EmployeesService {
     const now = new Date();
     const defaultDate = new Date("1900-01-01T00:00:00.000Z");
     const { finalLastNameFr, finalNameFr } = normalizeFrenchNames(data);
+    const { dateOfBirth, isBirthDatePresumed } = normalizeBirthDateInput(data);
     const isProfileComplete = computeProfileCompleteness(data);
 
     const jobTitleId = Number(data.JobTitleId) || 0;
@@ -150,7 +152,8 @@ class EmployeesService {
         LastName: String(data.LastName || "").trim(),
         LastNameFr: finalLastNameFr,
         NameFr: finalNameFr,
-        DateOfBirth: data.DateOfBirth ? new Date(data.DateOfBirth) : defaultDate,
+        DateOfBirth: dateOfBirth,
+        IsBirthDatePresumed: isBirthDatePresumed,
         PlaceOfBirth: data.PlaceOfBirth || "",
         Gender: data.Gender || "",
         MaritalStatus: data.MaritalStatus || data.FamilyStatus || "",
@@ -218,6 +221,7 @@ class EmployeesService {
     }
 
     const { finalLastNameFr, finalNameFr } = normalizeFrenchNames(data, existing);
+    const { dateOfBirth, isBirthDatePresumed } = normalizeBirthDateInput(data, existing);
     const isProfileComplete = computeProfileCompleteness(data, existing);
 
     const targetJobTitleId = data.JobTitleId !== undefined ? Number(data.JobTitleId) : existing.JobTitleId;
@@ -245,7 +249,8 @@ class EmployeesService {
         LastName: data.LastName !== undefined ? String(data.LastName).trim() : existing.LastName,
         LastNameFr: finalLastNameFr,
         NameFr: finalNameFr,
-        DateOfBirth: data.DateOfBirth ? new Date(data.DateOfBirth) : existing.DateOfBirth,
+        DateOfBirth: dateOfBirth,
+        IsBirthDatePresumed: isBirthDatePresumed,
         PlaceOfBirth: data.PlaceOfBirth ?? existing.PlaceOfBirth,
         Gender: data.Gender !== undefined ? data.Gender : existing.Gender,
         MaritalStatus: (data.MaritalStatus !== undefined ? data.MaritalStatus : data.FamilyStatus) ?? existing.MaritalStatus,

@@ -19,13 +19,19 @@ function formatNominalRows(employees) {
 
     const { resolvedDirectorate } = resolveEmployeeWorkplace(emp);
 
+    let birthDateStr = formatDate(emp.DateOfBirth);
+    if (emp.IsBirthDatePresumed && emp.DateOfBirth) {
+      const y = new Date(emp.DateOfBirth).getUTCFullYear();
+      if (y > 1900) birthDateStr = `مميز ${y}`;
+    }
+
     return {
       index: idx + 1,
       id: emp.Id,
       fullNameAr: `${emp.LastName} ${emp.Name}`,
       fullNameFr: emp.LastNameFr ? `${emp.LastNameFr} ${emp.NameFr || ""}`.trim() : "—",
       nin: emp.NIN || "—",
-      birthDate: formatDate(emp.DateOfBirth),
+      birthDate: birthDateStr,
       placeOfBirth: emp.PlaceOfBirth || "—",
       gender: emp.Gender || "—",
       maritalStatus: emp.MaritalStatus || "—",

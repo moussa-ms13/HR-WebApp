@@ -7,6 +7,7 @@ import {
   buildWorkCertificateQrPayload,
   generateOfficialRefCode,
 } from "./officialDocumentUtils";
+import { extractBirthYear } from "../../utils/formatDate";
 
 export const WORK_CERT_SIGNATORIES = {
   sub_director: {
@@ -118,6 +119,7 @@ export default function WorkCertificateDocument({
   fullName = "",
   gender = "",
   birthDate = "",
+  isBirthDatePresumed = false,
   birthPlace = "",
   jobTitle = "",
   directorate = "",
@@ -229,6 +231,7 @@ export default function WorkCertificateDocument({
   }, [baseOpeningLine]);
 
   const formattedBirthDate = formatOfficialDateYMD(birthDate, "..../../..");
+  const presumedBirthYear = extractBirthYear(birthDate) || "....";
   const formattedHireDate = formatOfficialDateYMD(firstHireDate, "..../../..");
   const formattedIssueDate = formatOfficialDateYMD(issueDate, "..../../..");
   const displayRefNum = String(refNumber || "").trim() || "............";
@@ -435,7 +438,14 @@ export default function WorkCertificateDocument({
         <strong style={{ fontWeight: "bold", color: "#000000" }}>
           {fullName || "........................."}
         </strong>{" "}
-        {g.born} بتاريخ <LtrDate value={formattedBirthDate} bold />{" "}
+        {g.born} بتاريخ{" "}
+        {isBirthDatePresumed ? (
+          <strong style={{ fontWeight: "bold", color: "#000000" }}>
+            مميز <LtrDate value={presumedBirthYear} bold />
+          </strong>
+        ) : (
+          <LtrDate value={formattedBirthDate} bold />
+        )}{" "}
         {formatAttachedBirthPlace(birthPlace)}، {g.practices} {g.asRole}{" "}
         <strong style={{ fontWeight: "bold", color: "#000000" }}>
           {jobTitle || "........................."}

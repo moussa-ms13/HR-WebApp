@@ -2,6 +2,7 @@ import React from "react";
 import DocumentQrBadge from "./DocumentQrBadge";
 import WorkCertificateWatermark from "./WorkCertificateWatermark";
 import { generateOfficialRefCode } from "./officialDocumentUtils";
+import { extractBirthYear } from "../../utils/formatDate";
 import {
   formatFrenchDateDMY,
   formatFrenchQualityPreposition,
@@ -30,6 +31,7 @@ export default function WorkCertificateFrDocument({
   fullNameFr = "",
   gender = "ذكر",
   birthDate = "",
+  isBirthDatePresumed = false,
   birthPlaceFr = "Chlef",
   rankFr = "",
   directorateFr = "Direction REGIONALE DU DOMAINE de CHLEF",
@@ -59,6 +61,7 @@ export default function WorkCertificateFrDocument({
 
   const formattedIssueDate = formatFrenchDateDMY(issueDate, "../.../....");
   const formattedBirthDate = formatFrenchDateDMY(birthDate, "../.../....");
+  const presumedBirthYear = extractBirthYear(birthDate) || "....";
   const formattedHireDate = formatFrenchDateDMY(firstHireDate, "../.../....");
   const displayRefNum = String(refNumber || "").trim() || "......";
   const displayYear = year || new Date().getFullYear();
@@ -262,10 +265,21 @@ export default function WorkCertificateFrDocument({
         <strong style={{ fontWeight: "bold", color: "#000000" }}>
           {String(fullNameFr || "").trim() || "........................."}
         </strong>{" "}
-        {isFemale ? "née le" : "né le"}{" "}
-        <strong style={{ fontWeight: "bold", color: "#000000" }}>
-          {formattedBirthDate}
-        </strong>{" "}
+        {isBirthDatePresumed ? (
+          <>
+            {isFemale ? "née en" : "né en"}{" "}
+            <strong style={{ fontWeight: "bold", color: "#000000" }}>
+              {`${presumedBirthYear} (${isFemale ? "présumée" : "présumé"})`}
+            </strong>{" "}
+          </>
+        ) : (
+          <>
+            {isFemale ? "née le" : "né le"}{" "}
+            <strong style={{ fontWeight: "bold", color: "#000000" }}>
+              {formattedBirthDate}
+            </strong>{" "}
+          </>
+        )}
         à{" "}
         <strong style={{ fontWeight: "bold", color: "#000000" }}>
           {displayBirthPlace}

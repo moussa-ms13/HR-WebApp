@@ -367,6 +367,7 @@ export function useResolvedEmployee(isOpen, employee) {
       empId &&
       (!employee.JobTitle ||
         employee.DateOfBirth === undefined ||
+        employee.IsBirthDatePresumed === undefined ||
         employee.InstallationDate === undefined);
 
     if (!needsFetch) return;
