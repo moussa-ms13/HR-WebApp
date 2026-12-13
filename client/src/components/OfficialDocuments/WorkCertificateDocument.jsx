@@ -480,14 +480,11 @@ export default function WorkCertificateDocument({
         </div>
       </div>
 
-      {/* ══════════════ LOWER PRE-FOOTER ROW (نسخة إلى: + جدول الغرض من الوثيقة) ══════════════ */}
+      {/* ══════════════ LOWER PRE-FOOTER ROW (نسخة إلى: + الغرض من الوثيقة) ══════════════ */}
       <div
         style={{
           marginTop: "auto",
           marginBottom: "4.5mm",
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "flex-end",
           width: "100%",
         }}
       >
@@ -513,115 +510,19 @@ export default function WorkCertificateDocument({
           </div>
           <div>- ({safeInterestedCopies}) المعني(ة).</div>
           <div>- ({safeArchiveCopies}) ملف الأرشفة.</div>
+          {(purpose === "admin" || purpose === "visa") && (
+            <div style={{ marginTop: "6px", fontSize: "13.5pt", color: "#000000" }}>
+              <span style={{ fontWeight: "bold" }}>الغرض من الوثيقة :</span>{" "}
+              {purpose === "admin" ? "ملف إداري" : "ملف فيزا"}
+            </div>
+          )}
         </div>
-
-        {/* LEFT: Compact Purpose Table */}
-        <table
-          style={{
-            width: "212px",
-            borderCollapse: "collapse",
-            border: "1px solid #000000",
-            color: "#000000",
-            fontFamily: "'Traditional Arabic', 'Amiri', 'Times New Roman', serif",
-            fontSize: "12pt",
-            lineHeight: 1.25,
-          }}
-        >
-          <thead>
-            <tr>
-              <th
-                style={{
-                  border: "1px solid #000000",
-                  padding: "3px 8px",
-                  textAlign: "right",
-                  fontWeight: 700,
-                  color: "#000000",
-                }}
-              >
-                الغرض من الوثيقة
-              </th>
-              <th
-                style={{
-                  border: "1px solid #000000",
-                  padding: "3px 4px",
-                  width: "36px",
-                  textAlign: "center",
-                  fontWeight: 700,
-                  color: "#000000",
-                }}
-              >
-                الخانة
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td
-                style={{
-                  border: "1px solid #000000",
-                  padding: "3px 8px",
-                  textAlign: "right",
-                  fontWeight: 700,
-                  color: "#000000",
-                }}
-              >
-                ملف إداري
-              </td>
-              <td
-                style={{
-                  border: "1px solid #000000",
-                  padding: "2px 4px",
-                  width: "36px",
-                  textAlign: "center",
-                  verticalAlign: "middle",
-                  fontFamily: "'Calibri', 'Arial', sans-serif",
-                  fontSize: "13.5pt",
-                  fontWeight: 700,
-                  lineHeight: 1,
-                  color: "#000000",
-                }}
-              >
-                {purpose === "admin" ? "×" : ""}
-              </td>
-            </tr>
-            <tr>
-              <td
-                style={{
-                  border: "1px solid #000000",
-                  padding: "3px 8px",
-                  textAlign: "right",
-                  fontWeight: 700,
-                  color: "#000000",
-                }}
-              >
-                ملف فيزا
-              </td>
-              <td
-                style={{
-                  border: "1px solid #000000",
-                  padding: "2px 4px",
-                  width: "36px",
-                  textAlign: "center",
-                  verticalAlign: "middle",
-                  fontFamily: "'Calibri', 'Arial', sans-serif",
-                  fontSize: "13.5pt",
-                  fontWeight: 700,
-                  lineHeight: 1,
-                  color: "#000000",
-                }}
-              >
-                {purpose === "visa" ? "×" : ""}
-              </td>
-            </tr>
-          </tbody>
-        </table>
       </div>
 
       {/* ══════════════ OFFICIAL BOTTOM CONTACT & ADDRESS FOOTER ══════════════ */}
       <div
         style={{
           paddingTop: "6px",
-          borderTop: "1px solid #000000",
           textAlign: "center",
           fontFamily: "'Calibri', 'Arial', 'Segoe UI', sans-serif",
           fontSize: "9pt",

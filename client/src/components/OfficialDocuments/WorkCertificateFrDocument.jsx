@@ -134,16 +134,17 @@ export default function WorkCertificateFrDocument({
         {/* ══════════════ TOP CENTER REPUBLIC HEADER ══════════════ */}
         <div
           style={{
+            fontFamily: '"Times New Roman", Times, Georgia, serif',
             textAlign: "center",
-            fontSize: "12pt",
-            fontWeight: "bold",
+            fontSize: "14pt",
+            fontWeight: 700,
             textTransform: "uppercase",
-            letterSpacing: "0.3px",
+            letterSpacing: "0.7px",
             color: "#000000",
             marginBottom: "7mm",
           }}
         >
-          REPUBLIQUE ALGERIENNE DEMOCRATIQUE ET POPULAIRE
+          RÉPUBLIQUE ALGÉRIENNE DÉMOCRATIQUE ET POPULAIRE
         </div>
 
         {/* ══════════════ HEADER ROW (LEFT: HIERARCHY & REF | RIGHT: QR & DATE) ══════════════ */}
@@ -159,10 +160,12 @@ export default function WorkCertificateFrDocument({
         {/* TOP LEFT: Directorate Hierarchy & Ref Number */}
         <div
           style={{
+            fontFamily: '"Times New Roman", Times, Georgia, serif',
             textAlign: "left",
-            fontSize: "10.5pt",
-            fontWeight: "bold",
-            lineHeight: "1.55",
+            fontSize: "11pt",
+            fontWeight: 700,
+            lineHeight: "1.45",
+            letterSpacing: "0.25px",
             color: "#000000",
           }}
         >
@@ -191,8 +194,9 @@ export default function WorkCertificateFrDocument({
           />
           <div
             style={{
+              fontFamily: '"Times New Roman", Times, Georgia, serif',
               fontSize: "10.5pt",
-              fontWeight: "normal",
+              fontWeight: 700,
               color: "#000000",
               marginTop: "2px",
               whiteSpace: "nowrap",
@@ -333,14 +337,11 @@ export default function WorkCertificateFrDocument({
         </div>
       </div>
 
-      {/* ══════════════ LOWER PRE-FOOTER ROW (Copie à : + Purpose Table) ══════════════ */}
+      {/* ══════════════ LOWER PRE-FOOTER ROW (Copie à : + Objet) ══════════════ */}
       <div
         style={{
           marginTop: "auto",
           marginBottom: "4.5mm",
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "flex-end",
           width: "100%",
         }}
       >
@@ -364,113 +365,19 @@ export default function WorkCertificateFrDocument({
           </div>
           <div>1- ({safeInterestedCopies} Or.) Intéressé(e).</div>
           <div>2- ({safeArchiveCopies} Cp.) Dossier d&apos;archive</div>
+          {(purpose === "admin" || purpose === "visa") && (
+            <div style={{ marginTop: "6px", fontSize: "10pt", color: "#000000" }}>
+              <span style={{ fontWeight: "bold" }}>Objet de l&apos;attestation :</span>{" "}
+              {purpose === "admin" ? "Dossier administratif" : "Dossier Visa"}
+            </div>
+          )}
         </div>
-
-        {/* RIGHT: Compact Purpose Table */}
-        <table
-          style={{
-            width: "222px",
-            borderCollapse: "collapse",
-            border: "1px solid #000000",
-            color: "#000000",
-            fontFamily: "'Calibri', 'Arial', 'Segoe UI', sans-serif",
-            fontSize: "9.5pt",
-            lineHeight: 1.25,
-          }}
-        >
-          <thead>
-            <tr>
-              <th
-                style={{
-                  border: "1px solid #000000",
-                  padding: "3px 8px",
-                  textAlign: "left",
-                  fontWeight: 700,
-                  color: "#000000",
-                }}
-              >
-                Objet de l&apos;attestation
-              </th>
-              <th
-                style={{
-                  border: "1px solid #000000",
-                  padding: "3px 4px",
-                  width: "36px",
-                  textAlign: "center",
-                  fontWeight: 700,
-                  color: "#000000",
-                }}
-              >
-                Choix
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td
-                style={{
-                  border: "1px solid #000000",
-                  padding: "3px 8px",
-                  textAlign: "left",
-                  fontWeight: 600,
-                  color: "#000000",
-                }}
-              >
-                Dossier administratif
-              </td>
-              <td
-                style={{
-                  border: "1px solid #000000",
-                  padding: "2px 4px",
-                  width: "36px",
-                  textAlign: "center",
-                  verticalAlign: "middle",
-                  fontSize: "13.5pt",
-                  fontWeight: 700,
-                  lineHeight: 1,
-                  color: "#000000",
-                }}
-              >
-                {purpose === "admin" ? "×" : ""}
-              </td>
-            </tr>
-            <tr>
-              <td
-                style={{
-                  border: "1px solid #000000",
-                  padding: "3px 8px",
-                  textAlign: "left",
-                  fontWeight: 600,
-                  color: "#000000",
-                }}
-              >
-                Dossier Visa
-              </td>
-              <td
-                style={{
-                  border: "1px solid #000000",
-                  padding: "2px 4px",
-                  width: "36px",
-                  textAlign: "center",
-                  verticalAlign: "middle",
-                  fontSize: "13.5pt",
-                  fontWeight: 700,
-                  lineHeight: 1,
-                  color: "#000000",
-                }}
-              >
-                {purpose === "visa" ? "×" : ""}
-              </td>
-            </tr>
-          </tbody>
-        </table>
       </div>
 
       {/* ══════════════ OFFICIAL BOTTOM CONTACT & ADDRESS FOOTER ══════════════ */}
       <div
         style={{
           paddingTop: "6px",
-          borderTop: "1px solid #000000",
           textAlign: "center",
           fontFamily: "'Calibri', 'Arial', 'Segoe UI', sans-serif",
           fontSize: "9pt",
