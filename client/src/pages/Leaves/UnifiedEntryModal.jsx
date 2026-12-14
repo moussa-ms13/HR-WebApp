@@ -1,16 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { refreshLeaves, refreshSpecialCases } from '../../utils/cacheManager';
-import { X, Loader2, Calendar, Search, Check, MapPin, FileText, AlertCircle } from 'lucide-react';
+import { X, Loader2, Calendar, MapPin, FileText, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { getAllowedProvinces, getMofatishiyat, getMohafathat } from '../../utils/constants';
-import useDebounce from '../../hooks/useDebounce';
 import EmployeeStatesService from '../../services/employeeStatesService';
 import SpecialCasesService from '../../services/specialCasesService';
 import EmployeeService from '../../services/employeeService';
 import LeaveBalancesService from '../../services/leaveBalancesService';
 import { normalizeGender } from '../../utils/leaveCertificateConfig';
-import { formatEmployeeName } from '../../utils/employeeUtils';
 import { useToast } from '../../components/ui/Toast';
+import CascadingEmployeeSelector from '../../components/common/CascadingEmployeeSelector';
 import {
   LEAVE_TYPES,
   SPECIAL_CASE_TYPES,
@@ -22,9 +20,6 @@ import {
   pickDefaultTargetYear,
 } from './utils/leaveModalHelpers';
 
-// Minimum characters before the employee search API is triggered
-const MIN_SEARCH_CHARS = 2;
-
 // ── Component ───────────────────────────────────────────────
 const UnifiedEntryModal = ({
   isOpen,
@@ -34,9 +29,8 @@ const UnifiedEntryModal = ({
   defaultCategory = 'leave',
   hideCategoryTabs = false
 }) => {
-  const { user, hasPermission } = useAuth();
+  const { hasPermission } = useAuth();
   const toast = useToast();
-  const allowedProvinces = getAllowedProvinces(user);
 
   const canLeaves = hasPermission('checkBoxLeaves');
   const canSpecialCases = hasPermission('checkBoxSpecialCases');
@@ -51,18 +45,7 @@ const UnifiedEntryModal = ({
   const [entryCategory, setEntryCategory] = useState(resolvedDefaultCategory);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-
-  // ── Employee Search State ──
-  const [employees, setEmployees] = useState([]);
   const [selectedEmployee, setSelectedEmployee] = useState(null);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [provinceFilter, setProvinceFilter] = useState('');
-  const [directorateFilter, setDirectorateFilter] = useState('');
-  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-
-  // API is triggered ONLY by the debounced value, and only from 2+ chars
-  const debouncedSearchTerm = useDebounce(searchTerm, 500);
-  const searchQuery = debouncedSearchTerm.trim().length >= MIN_SEARCH_CHARS ? debouncedSearchTerm.trim() : '';
 
   // ── Leave Fields ──
   const [leaveForm, setLeaveForm] = useState({
@@ -135,32 +118,6 @@ const UnifiedEntryModal = ({
       }));
     }
   }, [isSelectedFemale, leaveForm.StateTypeOrReason]);
-
-  // ── Fetch employees for searchable dropdown (skip when pre-selected) ──
-  // Debounced + min 2 chars + AbortController cancels stale in-flight requests.
-  useEffect(() => {
-    if (!isOpen || preSelectedEmployee) return;
-    if (!searchQuery) {
-      setEmployees([]);
-      return;
-    }
-    const controller = new AbortController();
-    const fetchEmployees = async () => {
-      try {
-        const res = await EmployeeService.search(searchQuery, {
-          province: provinceFilter,
-          directorate: directorateFilter,
-          signal: controller.signal,
-        });
-        if (res.success) setEmployees(Array.isArray(res.data) ? res.data : []);
-      } catch (err) {
-        if (err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError') return; // aborted
-        console.error("Failed to load employees", err);
-      }
-    };
-    fetchEmployees();
-    return () => controller.abort();
-  }, [isOpen, searchQuery, provinceFilter, directorateFilter, preSelectedEmployee]);
 
   // Annual leave always has a fixed numeric day count: open-ended mode is never allowed
   const isAnnualLeave = isAnnualLeaveType(leaveForm.StateTypeOrReason);
@@ -246,17 +203,14 @@ const UnifiedEntryModal = ({
           Id: preSelectedEmployee.id || preSelectedEmployee.Id,
           Name: preSelectedEmployee.name || preSelectedEmployee.Name,
           LastName: preSelectedEmployee.lastName || preSelectedEmployee.LastName || '',
+          Province: preSelectedEmployee.province || preSelectedEmployee.Province || '',
+          Directorate: preSelectedEmployee.directorate || preSelectedEmployee.Directorate || '',
           Gender: preSelectedEmployee.gender || preSelectedEmployee.Gender || '',
           JobTitle: preSelectedEmployee.JobTitle,
         });
-        setSearchTerm(formatEmployeeName(preSelectedEmployee));
       } else {
         setSelectedEmployee(null);
-        setSearchTerm('');
       }
-      setProvinceFilter('');
-      setDirectorateFilter('');
-      setIsDropdownOpen(false);
       setError('');
       setLeaveForm({
         StateTypeOrReason: LEAVE_TYPES[0],
@@ -283,19 +237,6 @@ const UnifiedEntryModal = ({
       });
     }
   }, [isOpen, defaultCategory, preSelectedEmployee]);
-
-  // ── Search handler (API call is debounced via useDebounce) ──
-  const handleSearchChange = (e) => {
-    setSearchTerm(e.target.value);
-    setIsDropdownOpen(true);
-  };
-
-  // ── Select employee ──
-  const handleSelectEmployee = (emp) => {
-    setSelectedEmployee(emp);
-    setSearchTerm(`${formatEmployeeName(emp)} (${emp.Id})`);
-    setIsDropdownOpen(false);
-  };
 
   // ── Submit ──
   const handleSubmit = async (e) => {
@@ -432,9 +373,6 @@ const UnifiedEntryModal = ({
 
   if (!isOpen) return null;
 
-  const availableMofatishiyat = provinceFilter ? getMofatishiyat(provinceFilter) : [];
-  const availableMohafathat = provinceFilter ? getMohafathat(provinceFilter) : [];
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 font-sans" dir="rtl" onClick={onClose}>
       <div
@@ -464,12 +402,6 @@ const UnifiedEntryModal = ({
               onClick={() => {
                 if (entryCategory !== 'leave') {
                   setEntryCategory('leave');
-                  if (!preSelectedEmployee) {
-                    setSelectedEmployee(null);
-                    setSearchTerm('');
-                    setEmployees([]);
-                    setIsDropdownOpen(false);
-                  }
                   setError('');
                 }
               }}
@@ -489,12 +421,6 @@ const UnifiedEntryModal = ({
               onClick={() => {
                 if (entryCategory !== 'special_case') {
                   setEntryCategory('special_case');
-                  if (!preSelectedEmployee) {
-                    setSelectedEmployee(null);
-                    setSearchTerm('');
-                    setEmployees([]);
-                    setIsDropdownOpen(false);
-                  }
                   setError('');
                 }
               }}
@@ -521,130 +447,17 @@ const UnifiedEntryModal = ({
           )}
 
           <form id="unifiedForm" onSubmit={handleSubmit} className="space-y-4">
-            {/* ── Employee Search (hidden when pre-selected) ── */}
-            {preSelectedEmployee ? (
-              <div className="flex items-center gap-3 p-3 bg-white border border-slate-200 rounded-lg">
-                <div className="w-8 h-8 rounded-lg bg-emerald-50 flex items-center justify-center shrink-0">
-                  <Check size={16} className="text-emerald-600" />
-                </div>
-                <div>
-                  <p className="text-sm font-bold text-slate-800">{preSelectedEmployee.name}</p>
-                  <p className="text-xs text-slate-400">الموظف المعني</p>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                <label className="block text-xs font-semibold text-slate-700">
-                  الموظف المعني <span className="text-red-500">*</span>
-                </label>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <select
-                    value={provinceFilter}
-                    onChange={(e) => { setProvinceFilter(e.target.value); setDirectorateFilter(''); }}
-                    className="w-full h-10 px-3 border border-slate-200 hover:border-slate-300 rounded-lg text-sm bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none transition-colors"
-                  >
-                    <option value="">الولاية: الكل</option>
-                    {allowedProvinces.map(p => <option key={p} value={p}>{p}</option>)}
-                  </select>
-
-                  <select
-                    value={directorateFilter}
-                    onChange={(e) => setDirectorateFilter(e.target.value)}
-                    className="w-full h-10 px-3 border border-slate-200 hover:border-slate-300 rounded-lg text-sm bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none transition-colors disabled:bg-slate-50 disabled:text-slate-400"
-                    disabled={!provinceFilter}
-                  >
-                    <option value="">الجهة: الكل</option>
-                    {provinceFilter === 'الشلف' && (
-                      <option value="المديرية الجهوية للأملاك الوطنية" className="font-bold text-emerald-700">المديرية الجهوية للأملاك الوطنية</option>
-                    )}
-                    <option value="مديرية أملاك الدولة" className="font-bold">مديرية أملاك الدولة</option>
-                    {availableMofatishiyat.map(item => (
-                      <option key={item} value={item}>-- {item}</option>
-                    ))}
-                    <option value="مديرية مسح الأراضي والحفظ العقاري" className="font-bold">مديرية مسح الأراضي والحفظ العقاري</option>
-                    {availableMohafathat.map(item => (
-                      <option key={item} value={item}>-- {item}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="relative">
-                  <Search className="absolute right-3 top-3 text-slate-400" size={16} />
-                  <input
-                    type="text"
-                    placeholder="ابحث بالاسم أو اللقب أو الرقم..."
-                    value={searchTerm}
-                    onChange={handleSearchChange}
-                    onFocus={() => setIsDropdownOpen(true)}
-                    onBlur={() => setTimeout(() => setIsDropdownOpen(false), 200)}
-                    className="w-full h-10 pr-9 pl-4 border border-slate-200 hover:border-slate-300 rounded-lg text-sm bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none transition-colors"
-                  />
-                  {selectedEmployee && (
-                    <div className="absolute left-3 top-2.5 flex items-center gap-1.5">
-                      {selectedEmployee.EmployeeStatus === 'منقول' && (
-                        <span className="inline-flex items-center px-1.5 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 rounded text-[11px] font-bold">
-                          منقول
-                        </span>
-                      )}
-                      {selectedEmployee.EmployeeStatus === 'منتدب' && (
-                        <span className="inline-flex items-center px-1.5 py-0.5 bg-blue-50 text-blue-800 border border-blue-200 rounded text-[11px] font-bold">
-                          منتدب
-                        </span>
-                      )}
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-50 text-emerald-700 rounded-full text-xs font-medium">
-                        <Check size={12} />
-                        محدد
-                      </span>
-                    </div>
-                  )}
-
-                  {isDropdownOpen && (
-                    <div className="absolute z-20 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-60 overflow-y-auto">
-                      {employees.length === 0 ? (
-                        <div className="p-3 text-sm text-gray-500 text-center">
-                          {searchTerm.trim().length < MIN_SEARCH_CHARS ? 'اكتب حرفين على الأقل للبحث...' : 'لا توجد نتائج'}
-                        </div>
-                      ) : (
-                        employees.map(emp => (
-                          <div
-                            key={emp.Id}
-                            onClick={() => handleSelectEmployee(emp)}
-                            className={`p-3 text-sm cursor-pointer hover:bg-slate-50 border-b border-slate-100 last:border-0 flex justify-between items-center transition-colors ${
-                              selectedEmployee?.Id === emp.Id ? 'bg-emerald-50/60 text-emerald-700' : 'text-slate-700'
-                            }`}
-                          >
-                            <div>
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="font-bold">{formatEmployeeName(emp)}</span>
-                                <span className="text-gray-400 text-xs">({emp.Id})</span>
-                                {emp.EmployeeStatus === 'منقول' && (
-                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                                    منقول
-                                  </span>
-                                )}
-                                {emp.EmployeeStatus === 'منتدب' && (
-                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-bold bg-blue-50 text-blue-800 border border-blue-200">
-                                    منتدب
-                                  </span>
-                                )}
-                                {emp.EmployeeStatus && !['منقول', 'منتدب', 'نشط', 'مثبت'].includes(emp.EmployeeStatus) && (
-                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-200">
-                                    {emp.EmployeeStatus}
-                                  </span>
-                                )}
-                              </div>
-                              <div className="text-xs text-gray-400 mt-0.5">{emp.Province} - {emp.Directorate || 'الإدارة العامة'}</div>
-                            </div>
-                            {selectedEmployee?.Id === emp.Id && <Check size={16} className="text-emerald-500" />}
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
+            {/* ── Employee Selector (locked when pre-selected) ── */}
+            <CascadingEmployeeSelector
+              isOpen={isOpen}
+              selectedEmployee={selectedEmployee}
+              onSelectEmployee={(emp) => {
+                setSelectedEmployee(emp);
+                setError('');
+              }}
+              locked={Boolean(preSelectedEmployee)}
+              lockedEmployee={selectedEmployee || preSelectedEmployee}
+            />
 
             {/* ══════════════════════════════════════════════
                  LEAVE FIELDS
