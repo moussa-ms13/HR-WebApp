@@ -17,9 +17,10 @@ model Users {
   Phone           String?  @db.NVarChar(Max)
   Email           String?  @db.NVarChar(Max)
   Address         String?  @db.NVarChar(Max)
-  CreatedDate     DateTime
-  EditedDate      DateTime
-  Roles           Roles[]
+  CreatedDate           DateTime
+  EditedDate            DateTime
+  CheckBoxMissionOrders Boolean  @default(false, map: "DF_Users_MissionOrders")
+  Roles                 Roles[]
 
   @@index([Role], map: "IX_Users_Role")
   @@map("Users")

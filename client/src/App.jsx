@@ -49,7 +49,7 @@ function App() {
                       <Route path="employees/:id" element={<ProtectedRoute permission="checkBoxEmployees"><EmployeeProfile /></ProtectedRoute>} />
                       <Route path="leaves" element={<ProtectedRoute permission="checkBoxLeaves"><EmployeeStatesList /></ProtectedRoute>} />
                       <Route path="special-cases" element={<ProtectedRoute permission="checkBoxSpecialCases"><SpecialCasesList /></ProtectedRoute>} />
-                      <Route path="mission-orders" element={<ProtectedRoute permission="checkBoxEmployees"><MissionOrdersList /></ProtectedRoute>} />
+                      <Route path="mission-orders" element={<ProtectedRoute permission="checkBoxMissionOrders"><MissionOrdersList /></ProtectedRoute>} />
                       <Route path="reports" element={<ProtectedRoute permission={['checkBoxReport', 'checkBoxExport']}><CustomExportPage /></ProtectedRoute>} />
                       <Route path="users" element={<ProtectedRoute permission="checkBoxUsers"><UsersList /></ProtectedRoute>} />
                       <Route path="system-records" element={<ProtectedRoute permission="checkBoxSystemRecords"><SystemRecordsList /></ProtectedRoute>} />

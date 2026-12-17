@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { X, Printer, FileText, Lock, ZoomIn, ZoomOut } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import MissionOrderDocument from '../../components/MissionOrders/MissionOrderDocument';
 import {
   normalizeMissionOrderForDocument,
@@ -7,6 +8,10 @@ import {
 } from '../../components/MissionOrders/printMissionOrder';
 
 export default function MissionOrderPrintModal({ isOpen, onClose, order }) {
+  const { user, hasPermission } = useAuth();
+  const canPrint =
+    user?.role === 'Admin' ||
+    (hasPermission('checkBoxMissionOrders') && hasPermission('checkBoxPrint'));
   const [scale, setScale] = useState(0.72);
   const [isPrinting, setIsPrinting] = useState(false);
 
@@ -81,15 +86,17 @@ export default function MissionOrderPrintModal({ isOpen, onClose, order }) {
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={handlePrint}
-              disabled={isPrinting}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-bold shadow-sm transition-colors cursor-pointer"
-            >
-              <Printer size={16} />
-              <span>{isPrinting ? 'جاري التحضير...' : 'طباعة الوثيقة (A4)'}</span>
-            </button>
+            {canPrint && (
+              <button
+                type="button"
+                onClick={handlePrint}
+                disabled={isPrinting}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-bold shadow-sm transition-colors cursor-pointer"
+              >
+                <Printer size={16} />
+                <span>{isPrinting ? 'جاري التحضير...' : 'طباعة الوثيقة (A4)'}</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -103,16 +110,29 @@ export default function MissionOrderPrintModal({ isOpen, onClose, order }) {
         </div>
 
         {/* Two-Page Document Viewport */}
-        <div className="flex-1 overflow-auto bg-slate-100/90 p-4 sm:p-6 custom-scrollbar">
-          <div className="flex flex-col items-center">
+        <div className="flex-1 overflow-y-auto overflow-x-auto bg-slate-100/90 pt-4 pb-6 px-4 sm:px-6 custom-scrollbar">
+          <div className="flex flex-col items-center justify-start">
             <div
+              dir="ltr"
               style={{
-                transform: `scale(${scale})`,
-                transformOrigin: 'top center',
-                marginBottom: `calc((297mm * 2 + 24px) * (${scale} - 1))`,
+                width: `calc(210mm * ${scale})`,
+                height: `calc((297mm * 2 + 24px) * ${scale})`,
+                position: 'relative',
+                flexShrink: 0,
               }}
             >
-              <MissionOrderDocument order={normalizedOrder} pageGap="24px" showShadow={true} />
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  width: '210mm',
+                  transform: `scale(${scale})`,
+                  transformOrigin: 'top left',
+                }}
+              >
+                <MissionOrderDocument order={normalizedOrder} pageGap="24px" showShadow={true} />
+              </div>
             </div>
           </div>
         </div>

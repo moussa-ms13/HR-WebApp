@@ -9,7 +9,7 @@ async function list(req, res) {
 }
 
 async function nextNumber(req, res) {
-  const result = await MissionOrdersService.getNextNumber(req.query.year);
+  const result = await MissionOrdersService.getNextNumber(req.query.year, req.user);
   res.json({ success: true, data: result });
 }
 

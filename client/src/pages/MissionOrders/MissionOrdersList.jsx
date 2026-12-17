@@ -19,6 +19,7 @@ import {
   FileCheck2,
   Loader2,
   Printer,
+  Eye,
   Edit2,
   Trash2,
   Lock,
@@ -157,9 +158,12 @@ export default function MissionOrdersList() {
     employeeId: null,
   });
 
-  const canCreate = hasPermission('checkBoxAdd') || hasPermission('checkBoxPrint');
-  const canEdit = hasPermission('checkBoxEdit');
-  const canDelete = hasPermission('checkBoxDelete');
+  const isAdmin = user?.role === 'Admin';
+  const hasMissionPerm = isAdmin || hasPermission('checkBoxMissionOrders');
+  const canCreate = isAdmin || (hasMissionPerm && hasPermission('checkBoxAdd'));
+  const canEdit = isAdmin || (hasMissionPerm && hasPermission('checkBoxEdit'));
+  const canDelete = isAdmin || (hasMissionPerm && hasPermission('checkBoxDelete'));
+  const canPrint = isAdmin || (hasMissionPerm && hasPermission('checkBoxPrint'));
 
   const handleAdd = () => {
     setEditingOrder(null);
@@ -386,10 +390,14 @@ export default function MissionOrdersList() {
                             type="button"
                             onClick={() => handlePreviewPrint(order)}
                             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition-colors cursor-pointer"
-                            title="معاينة وإعادة طباعة الوثيقة (صفحتان A4)"
+                            title={
+                              canPrint
+                                ? 'معاينة وإعادة طباعة الوثيقة (صفحتان A4)'
+                                : 'معاينة الوثيقة (صفحتان A4)'
+                            }
                           >
-                            <Printer size={14} />
-                            <span>معاينة وطباعة</span>
+                            {canPrint ? <Printer size={14} /> : <Eye size={14} />}
+                            <span>{canPrint ? 'معاينة وطباعة' : 'معاينة'}</span>
                           </button>
 
                           {canEdit && (

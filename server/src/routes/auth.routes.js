@@ -3,6 +3,7 @@
 // ============================================================
 const express = require("express");
 const AuthService = require("../services/AuthService");
+const { authenticate } = require("../middleware/auth");
 const { extractClientIp } = require("../utils/requestContext");
 const { createRateLimiter } = require("../middleware/rateLimiter");
 
@@ -24,6 +25,15 @@ router.post("/login", loginRateLimiter, async (req, res) => {
   const ipAddress = extractClientIp(req);
   const result = await AuthService.login(userName, password, ipAddress);
   res.json({ success: true, data: result });
+});
+
+/**
+ * GET /api/auth/me
+ * Returns live user profile & permissions for active session synchronization.
+ */
+router.get("/me", authenticate, async (req, res) => {
+  const user = await AuthService.getCurrentUser(req.user.id ?? req.user.Id);
+  res.json({ success: true, data: { user } });
 });
 
 module.exports = router;

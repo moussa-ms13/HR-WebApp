@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, lazy, Suspense } from "react";
 import { ChevronDown } from "lucide-react";
+import { useAuth } from "../../context/AuthContext";
 
 const WorkCertificateModal = lazy(() => import("./WorkCertificateModal"));
 const WorkDeclarationModal = lazy(() => import("./WorkDeclarationModal"));
@@ -26,9 +27,18 @@ const OFFICIAL_DOCUMENT_ITEMS = [
  * mounted in EmployeeProfile top action bar.
  */
 export default function OfficialDocumentsMenu({ employee }) {
+  const { user, hasPermission } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeDoc, setActiveDoc] = useState(null);
   const containerRef = useRef(null);
+
+  const canCreateMissionOrder =
+    user?.role === "Admin" ||
+    (hasPermission("checkBoxMissionOrders") && hasPermission("checkBoxAdd"));
+
+  const visibleItems = OFFICIAL_DOCUMENT_ITEMS.filter(
+    (item) => item.id !== "mission-order" || canCreateMissionOrder
+  );
 
   useEffect(() => {
     const handleOutsideClick = (e) => {
@@ -64,7 +74,7 @@ export default function OfficialDocumentsMenu({ employee }) {
 
         {menuOpen && (
           <div className="absolute left-0 mt-2 w-48 rounded-xl bg-white shadow-lg border border-slate-200/90 py-1 z-50">
-            {OFFICIAL_DOCUMENT_ITEMS.map((item) => (
+            {visibleItems.map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -93,7 +103,7 @@ export default function OfficialDocumentsMenu({ employee }) {
             employee={employee}
           />
         )}
-        {activeDoc === "mission-order" && (
+        {activeDoc === "mission-order" && canCreateMissionOrder && (
           <MissionOrderModal
             isOpen={true}
             onClose={() => setActiveDoc(null)}

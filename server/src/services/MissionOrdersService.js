@@ -5,7 +5,7 @@
 const prisma = require("../config/database");
 const ApiError = require("../utils/ApiError");
 const SystemRecordService = require("./SystemRecordService");
-const { ROLES, getAllowedProvinces } = require("../config/constants");
+const { ROLES, PERMISSIONS, getAllowedProvinces } = require("../config/constants");
 const {
   sanitizePagination,
   buildTokenizedSearch,
@@ -77,6 +77,38 @@ function computeLockInfo(createdAt) {
 function withLock(record) {
   if (!record) return record;
   return { ...record, ...computeLockInfo(record.CreatedAt) };
+}
+
+function assertMissionOrdersPermission(user, action = "view") {
+  if (!user) throw ApiError.unauthorized();
+  if (user.role === ROLES.ADMIN) return;
+
+  const hasModule = Boolean(
+    user.permissions?.[PERMISSIONS.MISSION_ORDERS] === true ||
+      user.checkBoxMissionOrders === true
+  );
+
+  if (action === "view") {
+    if (!hasModule) throw ApiError.forbidden("ليس لديك صلاحية الوصول إلى أوامر بمهمة.");
+    return;
+  }
+  if (action === "create") {
+    if (!hasModule || user.permissions?.[PERMISSIONS.ADD] !== true) {
+      throw ApiError.forbidden("ليس لديك صلاحية إنشاء أمر بمهمة.");
+    }
+    return;
+  }
+  if (action === "update") {
+    if (!hasModule || user.permissions?.[PERMISSIONS.EDIT] !== true) {
+      throw ApiError.forbidden("ليس لديك صلاحية تعديل أمر بمهمة.");
+    }
+    return;
+  }
+  if (action === "delete") {
+    if (!hasModule || user.permissions?.[PERMISSIONS.DELETE] !== true) {
+      throw ApiError.forbidden("ليس لديك صلاحية حذف أمر بمهمة.");
+    }
+  }
 }
 
 function assertProvinceAccess(province, user) {
@@ -201,6 +233,7 @@ function describe(order, emp) {
 
 class MissionOrdersService {
   static async getAll(user, query = {}) {
+    assertMissionOrdersPermission(user, "view");
     const { safePage, safeLimit, skip } = sanitizePagination(query.page, query.limit, 100);
     const { provinceFilter, isForbidden } = resolveGeographicFilter(user, query.province || "");
     if (isForbidden) {
@@ -253,12 +286,14 @@ class MissionOrdersService {
     };
   }
 
-  static async getNextNumber(yearInput) {
+  static async getNextNumber(yearInput, user = null) {
+    if (user) assertMissionOrdersPermission(user, "view");
     const year = parseInt(yearInput, 10) || new Date().getFullYear();
     return { year, nextNumber: await suggestNextNumber(year) };
   }
 
   static async getById(id, user) {
+    assertMissionOrdersPermission(user, "view");
     const record = await prisma.missionOrders.findUnique({
       where: { Id: Number(id) },
       include: { Employee: { select: EMPLOYEE_SELECT } },
@@ -269,6 +304,7 @@ class MissionOrdersService {
   }
 
   static async create(body, user) {
+    assertMissionOrdersPermission(user, "create");
     const employeeId = parseInt(body.EmployeeId, 10);
     if (!Number.isFinite(employeeId) || employeeId <= 0) {
       throw ApiError.badRequest("الحقل «الموظف المعني» مطلوب.");
@@ -312,6 +348,7 @@ class MissionOrdersService {
   }
 
   static async update(id, body, user) {
+    assertMissionOrdersPermission(user, "update");
     const orderId = Number(id);
     const existing = await prisma.missionOrders.findUnique({
       where: { Id: orderId },
@@ -369,6 +406,7 @@ class MissionOrdersService {
   }
 
   static async delete(id, user) {
+    assertMissionOrdersPermission(user, "delete");
     const orderId = Number(id);
     const existing = await prisma.missionOrders.findUnique({
       where: { Id: orderId },

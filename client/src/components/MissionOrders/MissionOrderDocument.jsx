@@ -69,27 +69,53 @@ const Row = ({ children, style }) => (
   <div style={{ display: "flex", alignItems: "flex-end", gap: "14px", ...style }}>{children}</div>
 );
 
-/** Corner diagonal Algerian flag ribbon (Red inner / White middle / Green outer) pinned to top-right corner of Page 1. */
+/** Corner diagonal Algerian flag ribbon (Red inner / White middle / Green outer) pinned to top-right corner of Page 1 — strictly zero strokes/borders. */
 const FlagRibbon = () => (
   <svg
+    className="mission-flag-ribbon"
     width="42mm"
     height="42mm"
     viewBox="0 0 100 100"
     preserveAspectRatio="none"
+    stroke="none"
+    strokeWidth={0}
     style={{
       position: "absolute",
       top: 0,
       right: 0,
       zIndex: 0,
       pointerEvents: "none",
+      stroke: "none",
+      strokeWidth: 0,
+      border: "none",
+      outline: "none",
+      boxShadow: "none",
       WebkitPrintColorAdjust: "exact",
       printColorAdjust: "exact",
     }}
     aria-hidden="true"
   >
-    <polygon points="0,0 11,0 100,89 100,100" fill="#D21034" />
-    <polygon points="11,0 21,0 100,79 100,89" fill="#FFFFFF" />
-    <polygon points="21,0 32,0 100,68 100,79" fill="#006233" />
+    <polygon
+      points="0,0 11,0 100,89 100,100"
+      fill="#D21034"
+      stroke="none"
+      strokeWidth={0}
+      style={{ stroke: "none", strokeWidth: 0, border: "none", outline: "none" }}
+    />
+    <polygon
+      points="11,0 21,0 100,79 100,89"
+      fill="#FFFFFF"
+      stroke="none"
+      strokeWidth={0}
+      style={{ stroke: "none", strokeWidth: 0, border: "none", outline: "none" }}
+    />
+    <polygon
+      points="21,0 32,0 100,68 100,79"
+      fill="#006233"
+      stroke="none"
+      strokeWidth={0}
+      style={{ stroke: "none", strokeWidth: 0, border: "none", outline: "none" }}
+    />
   </svg>
 );
 

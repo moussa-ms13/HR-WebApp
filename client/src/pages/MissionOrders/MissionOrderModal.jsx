@@ -4,13 +4,11 @@ import {
   Loader2,
   Printer,
   Save,
-  Eye,
-  EyeOff,
   Lock,
   ChevronDown,
-  FileCheck2,
   CreditCard,
 } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import MissionOrderService from '../../services/missionOrderService';
 import { refreshMissionOrders } from '../../utils/cacheManager';
 import { useToast } from '../../components/ui/Toast';
@@ -60,6 +58,8 @@ export default function MissionOrderModal({
   preSelectedEmployee = null,
 }) {
   const toast = useToast();
+  const { hasPermission } = useAuth();
+  const canPrint = hasPermission('checkBoxPrint');
   const isEdit = Boolean(record?.Id);
 
   const [loading, setLoading] = useState(false);
@@ -68,9 +68,6 @@ export default function MissionOrderModal({
   const [selectedEmployee, setSelectedEmployee] = useState(null);
   const [orderNumberTouched, setOrderNumberTouched] = useState(false);
   const [showIdSection, setShowIdSection] = useState(false);
-  const [showPreview, setShowPreview] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1100 : true
-  );
   const [transportChoice, setTransportChoice] = useState('سيارة إدارية');
   const [customTransport, setCustomTransport] = useState('');
 
@@ -363,62 +360,30 @@ export default function MissionOrderModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-[2px] p-2 sm:p-4"
       dir="rtl"
     >
-      <div
-        className={`bg-white rounded-2xl shadow-2xl w-full ${
-          showPreview ? 'max-w-[1380px]' : 'max-w-3xl'
-        } h-[93vh] flex flex-col overflow-hidden border border-slate-200 transition-all`}
-      >
-        {/* Header */}
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[1380px] h-[93vh] flex flex-col overflow-hidden border border-slate-200">
+        {/* Slim Header: Title on Right, Close (×) on Left */}
         <div className="px-5 py-3.5 bg-white border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-              <FileCheck2 size={20} />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-base font-bold text-slate-800 truncate">
-                {isEdit
-                  ? `تعديل أمر بمهمة رقم ${record.OrderNumber}/${record.OrderYear}`
-                  : 'إصدار أمر بمهمة جديد (Ordre de Mission)'}
-              </h2>
-              <p className="text-xs text-slate-500 truncate">
-                وثيقة إدارية رسمية من صفحتين A4 (الأمر بالمهمة + ملحق تنفيذ التنقل والتأشيرات)
-              </p>
-            </div>
-          </div>
+          <h2 className="text-base font-bold text-slate-800 truncate">
+            {isEdit
+              ? `تعديل أمر بمهمة رقم ${record.OrderNumber}/${record.OrderYear}`
+              : 'إصدار أمر بمهمة جديد (Ordre de Mission)'}
+          </h2>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowPreview((v) => !v)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                showPreview
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-              }`}
-            >
-              {showPreview ? <EyeOff size={14} /> : <Eye size={14} />}
-              <span>{showPreview ? 'إخفاء المعاينة' : 'معاينة الوثيقة قبل الطباعة'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={loading}
-              className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-            >
-              <X size={20} />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={loading}
+            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+            title="إغلاق"
+          >
+            <X size={20} />
+          </button>
         </div>
 
-        {/* Body: Split Form + Live 2-Page Preview */}
+        {/* Body: Split Form (Right) + Permanently Visible Live 2-Page Preview (Left) */}
         <div className="flex-1 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden min-h-0">
           {/* Right Pane: Entry Form */}
-          <div
-            className={`${
-              showPreview ? 'w-full lg:w-[48%] xl:w-[45%] border-b lg:border-b-0 lg:border-l border-slate-200' : 'w-full'
-            } lg:overflow-y-auto p-5 space-y-4 custom-scrollbar shrink-0 lg:shrink`}
-          >
+          <div className="w-full lg:w-[47%] xl:w-[45%] border-b lg:border-b-0 lg:border-l border-slate-200 lg:overflow-y-auto p-5 space-y-4 custom-scrollbar shrink-0 lg:shrink">
             {error && (
               <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
                 {error}
@@ -768,33 +733,39 @@ export default function MissionOrderModal({
             </div>
           </div>
 
-          {/* Left Pane: Live 2-Page A4 Preview */}
-          {showPreview && (
-            <div className="flex flex-1 flex-col bg-slate-100/90 lg:overflow-auto p-4 custom-scrollbar">
-              <div className="text-center text-xs font-semibold text-slate-500 mb-3">
-                معاينة حية للوثيقة الرسمية — الوجه الأول (أمر بمهمة) + الوجه الثاني (ملحق تنفيذ التنقل)
-              </div>
-              <div className="flex flex-col items-center">
-                <div
-                  style={{
-                    transform: 'scale(0.60)',
-                    transformOrigin: 'top center',
-                    marginBottom: 'calc((297mm * 2 + 24px) * (0.60 - 1))',
-                  }}
-                >
-                  <MissionOrderDocument
-                    order={livePreviewOrder}
-                    pageGap="24px"
-                    showShadow={true}
-                  />
-                </div>
+          {/* Left Pane: Always-Visible Live 2-Page A4 Preview Starting Cleanly From Top */}
+          <div className="flex flex-1 flex-col items-center justify-start bg-slate-100/90 lg:overflow-y-auto overflow-x-hidden pt-4 pb-6 px-4 custom-scrollbar min-w-0">
+            <div
+              dir="ltr"
+              style={{
+                width: 'calc(210mm * 0.62)',
+                height: 'calc((297mm * 2 + 24px) * 0.62)',
+                position: 'relative',
+                flexShrink: 0,
+              }}
+            >
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  width: '210mm',
+                  transform: 'scale(0.62)',
+                  transformOrigin: 'top left',
+                }}
+              >
+                <MissionOrderDocument
+                  order={livePreviewOrder}
+                  pageGap="24px"
+                  showShadow={true}
+                />
               </div>
             </div>
-          )}
+          </div>
         </div>
 
         {/* Footer Actions */}
-        <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
+        <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <button
             type="button"
             onClick={onClose}
@@ -804,7 +775,7 @@ export default function MissionOrderModal({
             إلغاء
           </button>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               disabled={loading}
@@ -819,19 +790,21 @@ export default function MissionOrderModal({
               <span>{isEdit ? 'حفظ التعديلات' : 'حفظ فقط'}</span>
             </button>
 
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => handleSubmit(true)}
-              className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm transition-colors disabled:opacity-50 cursor-pointer"
-            >
-              {loading && savingMode === 'print' ? (
-                <Loader2 size={16} className="animate-spin" />
-              ) : (
-                <Printer size={16} />
-              )}
-              <span>{isEdit ? 'حفظ وطباعة' : 'حفظ وطباعة الوثيقة'}</span>
-            </button>
+            {canPrint && (
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => handleSubmit(true)}
+                className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                {loading && savingMode === 'print' ? (
+                  <Loader2 size={16} className="animate-spin" />
+                ) : (
+                  <Printer size={16} />
+                )}
+                <span>{isEdit ? 'حفظ وطباعة' : 'حفظ وطباعة الوثيقة'}</span>
+              </button>
+            )}
           </div>
         </div>
       </div>

@@ -23,6 +23,7 @@ const ALL_PERMISSIONS = [
   { key: 'checkBoxSettings', label: 'الإعدادات' },
   { key: 'checkBoxLeaves', label: 'العطل' },
   { key: 'checkBoxSpecialCases', label: 'الحالات الخاصة' },
+  { key: 'checkBoxMissionOrders', label: 'أوامر بمهمة' },
   { key: 'checkBoxSystemRecords', label: 'سجل النظام' },
 
   // Provinces
@@ -53,16 +54,29 @@ const UserModal = ({ isOpen, onClose, user, onSuccess }) => {
     if (isOpen) {
       if (user) {
         // Edit mode
+        const rolesMap =
+          user.Roles?.reduce((acc, curr) => {
+            acc[curr.Key] = curr.Value;
+            return acc;
+          }, {}) || {};
+
+        if (user.Role === 'Admin') {
+          ALL_PERMISSIONS.forEach((p) => {
+            rolesMap[p.key] = true;
+          });
+        } else if (rolesMap.checkBoxMissionOrders === undefined) {
+          rolesMap.checkBoxMissionOrders = Boolean(
+            user.CheckBoxMissionOrders ?? user.checkBoxMissionOrders ?? false
+          );
+        }
+
         setFormData({
           fullName: user.FullName || '',
           userName: user.UserName || '',
           password: '', // Leave blank unless they want to change it
           role: user.Role || 'User',
           isSecondaryUser: user.IsSecondaryUser || false,
-          permissions: user.Roles?.reduce((acc, curr) => {
-            acc[curr.Key] = curr.Value;
-            return acc;
-          }, {}) || {}
+          permissions: rolesMap,
         });
       } else {
         // Add mode
@@ -126,6 +140,10 @@ const UserModal = ({ isOpen, onClose, user, onSuccess }) => {
         userName: formData.userName,
         role: formData.role,
         isSecondaryUser: formData.isSecondaryUser,
+        checkBoxMissionOrders:
+          formData.role === 'Admin'
+            ? true
+            : Boolean(formData.permissions.checkBoxMissionOrders),
         roles: rolesArray
       };
 

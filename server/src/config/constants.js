@@ -47,6 +47,7 @@ const PERMISSIONS = Object.freeze({
   SETTINGS: "checkBoxSettings",
   LEAVES: "checkBoxLeaves",
   SPECIAL_CASES: "checkBoxSpecialCases",
+  MISSION_ORDERS: "checkBoxMissionOrders",
   SYSTEM_RECORDS: "checkBoxSystemRecords",
 
   // Province access

@@ -12,12 +12,24 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // On mount, check if user exists in local storage
+    // On mount, check if user exists in local storage and sync live permissions from /auth/me
     const storedUser = localStorage.getItem('user');
     const storedToken = localStorage.getItem('token');
-    
+
     if (storedUser && storedToken) {
-      setUser(JSON.parse(storedUser));
+      try {
+        setUser(JSON.parse(storedUser));
+      } catch (_) {}
+      apiClient
+        .get('/auth/me')
+        .then((res) => {
+          const freshUser = res.data?.data?.user;
+          if (freshUser) {
+            localStorage.setItem('user', JSON.stringify(freshUser));
+            setUser(freshUser);
+          }
+        })
+        .catch(() => {});
     }
     setLoading(false);
   }, []);
@@ -56,11 +68,21 @@ export const AuthProvider = ({ children }) => {
   // Helper to check permissions. Admin bypasses all checks.
   const hasPermission = (permissionKey) => {
     if (!user) return false;
-    if (user.role === 'Admin') return true;
+    if (user.role === 'Admin' || user.Role === 'Admin') return true;
+    const checkKey = (k) => {
+      if (k === 'checkBoxMissionOrders') {
+        return Boolean(
+          user.permissions?.checkBoxMissionOrders === true ||
+            user.checkBoxMissionOrders === true ||
+            user.CheckBoxMissionOrders === true
+        );
+      }
+      return user.permissions?.[k] === true;
+    };
     if (Array.isArray(permissionKey)) {
-      return permissionKey.some((k) => user.permissions?.[k] === true);
+      return permissionKey.some(checkKey);
     }
-    return user.permissions?.[permissionKey] === true;
+    return checkKey(permissionKey);
   };
 
   const value = {

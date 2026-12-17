@@ -71,6 +71,14 @@ export function printMissionOrderInIframe(rawOrder = {}, customTitle = "") {
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
+    .mission-flag-ribbon,
+    .mission-flag-ribbon * {
+      stroke: none !important;
+      stroke-width: 0 !important;
+      border: none !important;
+      outline: none !important;
+      box-shadow: none !important;
+    }
     @page {
       size: A4 portrait;
       margin: 0;

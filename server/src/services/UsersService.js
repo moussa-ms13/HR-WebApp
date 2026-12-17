@@ -57,6 +57,8 @@ class UsersService {
           Address: true,
           CreatedDate: true,
           EditedDate: true,
+          CheckBoxMissionOrders: true,
+          Roles: { select: { Key: true, Value: true } },
         },
         orderBy: { CreatedDate: "desc" },
       }),
@@ -121,13 +123,25 @@ class UsersService {
 
     const now = new Date();
     const hashedPassword = await bcrypt.hash(String(data.password), BCRYPT_ROUNDS);
+    const effectiveRole = data.role || ROLES.USER;
+    const incomingRoles = Array.isArray(data.roles) ? data.roles : [];
+    const moEntry = incomingRoles.find((r) => r.key === "checkBoxMissionOrders");
+    const checkBoxMissionOrders =
+      effectiveRole === ROLES.ADMIN
+        ? true
+        : Boolean(moEntry !== undefined ? moEntry.value : data.checkBoxMissionOrders);
+
+    const normalizedRoles = [
+      ...incomingRoles.filter((r) => r.key !== "checkBoxMissionOrders"),
+      { key: "checkBoxMissionOrders", value: checkBoxMissionOrders },
+    ];
 
     const user = await prisma.users.create({
       data: {
         FullName: data.fullName,
         UserName: data.userName,
         Password: hashedPassword,
-        Role: data.role || ROLES.USER,
+        Role: effectiveRole,
         IsSecondaryUser: data.isSecondaryUser || false,
         UserId: data.userId || "",
         Phone: data.phone || null,
@@ -135,10 +149,11 @@ class UsersService {
         Address: data.address || null,
         CreatedDate: now,
         EditedDate: now,
+        CheckBoxMissionOrders: checkBoxMissionOrders,
         Roles: {
-          create: (data.roles || []).map((r) => ({
+          create: normalizedRoles.map((r) => ({
             Key: r.key,
-            Value: r.value,
+            Value: Boolean(r.value),
           })),
         },
       },
@@ -187,6 +202,21 @@ class UsersService {
       ? await bcrypt.hash(String(data.password), BCRYPT_ROUNDS)
       : null;
 
+    const effectiveRole = data.role ?? existing.Role;
+    const incomingRoles = Array.isArray(data.roles) ? data.roles : null;
+    const moEntry = incomingRoles
+      ? incomingRoles.find((r) => r.key === "checkBoxMissionOrders")
+      : undefined;
+
+    let checkBoxMissionOrders = existing.CheckBoxMissionOrders;
+    if (effectiveRole === ROLES.ADMIN) {
+      checkBoxMissionOrders = true;
+    } else if (moEntry !== undefined) {
+      checkBoxMissionOrders = Boolean(moEntry.value);
+    } else if (data.checkBoxMissionOrders !== undefined) {
+      checkBoxMissionOrders = Boolean(data.checkBoxMissionOrders);
+    }
+
     // Use a transaction: update user + delete old roles + create new roles
     const user = await prisma.$transaction(async (tx) => {
       await tx.users.update({
@@ -195,28 +225,44 @@ class UsersService {
           FullName: data.fullName ?? existing.FullName,
           UserName: data.userName ?? existing.UserName,
           ...(hashedPassword && { Password: hashedPassword }),
-          Role: data.role ?? existing.Role,
+          Role: effectiveRole,
           IsSecondaryUser: data.isSecondaryUser ?? existing.IsSecondaryUser,
           UserId: data.userId !== undefined ? data.userId : existing.UserId,
           Phone: data.phone !== undefined ? data.phone : existing.Phone,
           Email: data.email !== undefined ? data.email : existing.Email,
           Address: data.address !== undefined ? data.address : existing.Address,
+          CheckBoxMissionOrders: Boolean(checkBoxMissionOrders),
           EditedDate: new Date(),
         },
       });
 
       // Replace roles only if provided
-      if (data.roles !== undefined) {
+      if (incomingRoles !== null) {
+        const normalizedRoles = [
+          ...incomingRoles.filter((r) => r.key !== "checkBoxMissionOrders"),
+          { key: "checkBoxMissionOrders", value: Boolean(checkBoxMissionOrders) },
+        ];
         await tx.roles.deleteMany({ where: { UsersId: id } });
-        if (data.roles.length > 0) {
+        if (normalizedRoles.length > 0) {
           await tx.roles.createMany({
-            data: data.roles.map((r) => ({
+            data: normalizedRoles.map((r) => ({
               Key: r.key,
-              Value: r.value,
+              Value: Boolean(r.value),
               UsersId: id,
             })),
           });
         }
+      } else if (data.checkBoxMissionOrders !== undefined || data.role !== undefined) {
+        await tx.roles.deleteMany({
+          where: { UsersId: id, Key: "checkBoxMissionOrders" },
+        });
+        await tx.roles.create({
+          data: {
+            Key: "checkBoxMissionOrders",
+            Value: Boolean(checkBoxMissionOrders),
+            UsersId: id,
+          },
+        });
       }
 
       return tx.users.findUnique({

@@ -39,6 +39,7 @@ async function getLiveUserAuthData(userId) {
       UserName: true,
       FullName: true,
       Role: true,
+      CheckBoxMissionOrders: true,
       Roles: { select: { Key: true, Value: true } },
     },
   });
@@ -49,11 +50,16 @@ async function getLiveUserAuthData(userId) {
   for (const r of dbUser.Roles || []) {
     permissions[r.Key] = r.Value;
   }
+  permissions.checkBoxMissionOrders =
+    dbUser.Role === ROLES.ADMIN
+      ? true
+      : Boolean(permissions.checkBoxMissionOrders ?? dbUser.CheckBoxMissionOrders);
 
   const data = {
     role: dbUser.Role,
     userName: dbUser.UserName,
     fullName: dbUser.FullName,
+    checkBoxMissionOrders: permissions.checkBoxMissionOrders,
     permissions,
   };
 
@@ -102,6 +108,7 @@ const authenticate = async (req, _res, next) => {
             role: liveAuth.role || decoded.role,
             userName: liveAuth.userName || decoded.userName,
             fullName: liveAuth.fullName || decoded.fullName,
+            checkBoxMissionOrders: liveAuth.checkBoxMissionOrders,
             permissions: liveAuth.permissions,
           }
         : {}),
