@@ -3,6 +3,7 @@ import { ChevronDown } from "lucide-react";
 
 const WorkCertificateModal = lazy(() => import("./WorkCertificateModal"));
 const WorkDeclarationModal = lazy(() => import("./WorkDeclarationModal"));
+const MissionOrderModal = lazy(() => import("../../pages/MissionOrders/MissionOrderModal"));
 
 // Universal administrative documents applicable to all employees
 const OFFICIAL_DOCUMENT_ITEMS = [
@@ -13,6 +14,10 @@ const OFFICIAL_DOCUMENT_ITEMS = [
   {
     id: "work-declaration",
     label: "إقرار بالعمل",
+  },
+  {
+    id: "mission-order",
+    label: "أمر بمهمة",
   },
 ];
 
@@ -86,6 +91,13 @@ export default function OfficialDocumentsMenu({ employee }) {
             isOpen={true}
             onClose={() => setActiveDoc(null)}
             employee={employee}
+          />
+        )}
+        {activeDoc === "mission-order" && (
+          <MissionOrderModal
+            isOpen={true}
+            onClose={() => setActiveDoc(null)}
+            preSelectedEmployee={employee}
           />
         )}
       </Suspense>

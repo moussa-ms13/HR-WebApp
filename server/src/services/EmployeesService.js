@@ -327,6 +327,7 @@ class EmployeesService {
       prisma.rankHistory.deleteMany({ where: { EmployeesId: id } }),
       prisma.positionHistory.deleteMany({ where: { EmployeesId: id } }),
       prisma.degreeHistory.deleteMany({ where: { EmployeesId: id } }),
+      prisma.missionOrders.deleteMany({ where: { EmployeeId: id } }),
       prisma.employees.delete({ where: { Id: id } }),
     ]);
 

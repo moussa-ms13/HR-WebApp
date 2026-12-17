@@ -3,7 +3,7 @@ import { Outlet, Navigate, NavLink } from 'react-router-dom';
 import { 
   Power,
   LayoutDashboard, Briefcase, Users, CalendarOff, ArrowRightLeft, History, Settings, UserCog, User as UserIcon,
-  FileSpreadsheet
+  FileSpreadsheet, FileCheck2
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -13,6 +13,7 @@ const NAV_ITEMS = [
   { title: 'إدارة الموظفين', path: '/employees', icon: <Users size={18} />, permission: 'checkBoxEmployees' },
   { title: 'العطل', path: '/leaves', icon: <CalendarOff size={18} />, permission: 'checkBoxLeaves' },
   { title: 'الحالات الخاصة', path: '/special-cases', icon: <ArrowRightLeft size={18} />, permission: 'checkBoxSpecialCases' },
+  { title: 'أوامر بمهمة', path: '/mission-orders', icon: <FileCheck2 size={18} />, permission: 'checkBoxEmployees' },
   { title: 'التقارير والتصدير', path: '/reports', icon: <FileSpreadsheet size={18} />, permission: ['checkBoxReport', 'checkBoxExport'] },
   { title: 'المستخدمين', path: '/users', icon: <UserCog size={18} />, permission: 'checkBoxUsers' },
   { title: 'سجل النظام', path: '/system-records', icon: <History size={18} />, permission: 'checkBoxSystemRecords' },

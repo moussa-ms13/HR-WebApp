@@ -16,6 +16,7 @@ const EmployeesList = lazy(() => import('./pages/Employees/EmployeesList'));
 const EmployeeProfile = lazy(() => import('./pages/Employees/EmployeeProfile'));
 const EmployeeStatesList = lazy(() => import('./pages/Leaves/EmployeeStatesList'));
 const SpecialCasesList = lazy(() => import('./pages/SpecialCases/SpecialCasesList'));
+const MissionOrdersList = lazy(() => import('./pages/MissionOrders/MissionOrdersList'));
 const UsersList = lazy(() => import('./pages/Users/UsersList'));
 const SystemRecordsList = lazy(() => import('./pages/SystemRecords/SystemRecordsList'));
 const Settings = lazy(() => import('./pages/Settings/Settings'));
@@ -48,6 +49,7 @@ function App() {
                       <Route path="employees/:id" element={<ProtectedRoute permission="checkBoxEmployees"><EmployeeProfile /></ProtectedRoute>} />
                       <Route path="leaves" element={<ProtectedRoute permission="checkBoxLeaves"><EmployeeStatesList /></ProtectedRoute>} />
                       <Route path="special-cases" element={<ProtectedRoute permission="checkBoxSpecialCases"><SpecialCasesList /></ProtectedRoute>} />
+                      <Route path="mission-orders" element={<ProtectedRoute permission="checkBoxEmployees"><MissionOrdersList /></ProtectedRoute>} />
                       <Route path="reports" element={<ProtectedRoute permission={['checkBoxReport', 'checkBoxExport']}><CustomExportPage /></ProtectedRoute>} />
                       <Route path="users" element={<ProtectedRoute permission="checkBoxUsers"><UsersList /></ProtectedRoute>} />
                       <Route path="system-records" element={<ProtectedRoute permission="checkBoxSystemRecords"><SystemRecordsList /></ProtectedRoute>} />

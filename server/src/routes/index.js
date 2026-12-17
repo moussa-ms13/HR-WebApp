@@ -29,5 +29,6 @@ router.use("/settings", settingsRoutes);
 router.use("/leave-balances", require("./leaveBalances.routes"));
 router.use("/exports", require("./export.routes"));
 router.use("/degree-history", require("./degreeHistory.routes"));
+router.use("/mission-orders", require("./missionOrders.routes"));
 
 module.exports = router;

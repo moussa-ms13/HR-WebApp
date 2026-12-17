@@ -98,6 +98,7 @@ model Employees {
   RankHistories     RankHistory[]
   DegreeHistories   DegreeHistory[]
   SystemRecords     SystemRecords[]
+  MissionOrders     MissionOrders[]
 
   @@index([JobTitleId], map: "IX_Employees_JobTitleId")
   @@index([EmployeeStatus], map: "IX_Employees_EmployeeStatus")
@@ -289,6 +290,40 @@ model JobTitles {
   @@index([RankName], map: "IX_JobTitles_RankName")
   @@index([CategoryLevel], map: "IX_JobTitles_CategoryLevel")
   @@map("JobTitles")
+}
+
+model MissionOrders {
+  Id                   Int       @id(map: "PK_MissionOrders") @default(autoincrement())
+  EmployeeId           Int
+  OrderNumber          String    @db.NVarChar(50)
+  OrderYear            Int
+  VerificationCode     String    @unique(map: "UX_MissionOrders_VerificationCode") @db.NVarChar(80)
+  IssuerTitle          String    @default("المدير الجهوي للأملاك الوطنية بالشلف", map: "DF_MissionOrders_IssuerTitle") @db.NVarChar(250)
+  EmployeeRankSnapshot String?   @db.NVarChar(250)
+  EmployeeUnitSnapshot String?   @db.NVarChar(250)
+  DepartureLocation    String    @default("المديرية الجهوية للأملاك الوطنية بالشلف", map: "DF_MissionOrders_DepartureLocation") @db.NVarChar(250)
+  Destination          String    @db.NVarChar(300)
+  MissionSubject       String    @default("مهمة إدارية", map: "DF_MissionOrders_MissionSubject") @db.NVarChar(500)
+  TransportMode        String    @default("سيارة إدارية", map: "DF_MissionOrders_TransportMode") @db.NVarChar(150)
+  DepartureDate        DateTime  @db.Date
+  DepartureTime        String?   @db.NVarChar(50)
+  ReturnDate           DateTime  @db.Date
+  ReturnTime           String?   @db.NVarChar(50)
+  IdDocument           String?   @db.NVarChar(150)
+  IdDocumentDate       DateTime? @db.Date
+  IdDocumentPlace      String?   @db.NVarChar(150)
+  SignatoryTitle       String    @default("المدير", map: "DF_MissionOrders_SignatoryTitle") @db.NVarChar(100)
+  PrefillTravelGrid    Boolean   @default(false, map: "DF_MissionOrders_PrefillTravelGrid")
+  IssueDate            DateTime  @db.Date
+  Notes                String?   @db.NVarChar(500)
+  CreatedBy            String?   @db.NVarChar(150)
+  CreatedAt            DateTime  @default(now(), map: "DF_MissionOrders_CreatedAt") @db.DateTime2
+  UpdatedAt            DateTime? @db.DateTime2
+  Employee             Employees @relation(fields: [EmployeeId], references: [Id], onDelete: NoAction, onUpdate: NoAction, map: "FK_MissionOrders_Employees")
+
+  @@index([EmployeeId], map: "IX_MissionOrders_EmployeeId")
+  @@index([OrderYear(sort: Desc), CreatedAt(sort: Desc)], map: "IX_MissionOrders_OrderYear_CreatedAt")
+  @@map("MissionOrders")
 }
 
 model SystemSettings {

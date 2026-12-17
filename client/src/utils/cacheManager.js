@@ -191,6 +191,14 @@ export const refreshEmployeeCareer = (employeeId) => {
   return invalidateResources(patterns);
 };
 
+export const refreshMissionOrders = (employeeId = null) => {
+  const patterns = ['/mission-orders', '/api/mission-orders'];
+  if (employeeId) {
+    patterns.push(`mission-orders-${employeeId}`);
+  }
+  return invalidateResources(patterns);
+};
+
 export const refreshAll = () => {
   return mutate(() => true, undefined, { revalidate: true });
 };
