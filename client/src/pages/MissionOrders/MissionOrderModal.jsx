@@ -23,11 +23,9 @@ import {
   composeTimeText,
   deriveShortPlace,
   suggestAnnexDestination,
-  buildMissionDaysList,
   parseMissionNotes,
   serializeMissionNotes,
   TIME_PERIODS,
-  MAX_TRAVEL_GRID_DAYS,
 } from '../../components/MissionOrders/missionOrderUtils';
 import {
   resolveEmployeeDirectorate,
@@ -333,12 +331,6 @@ export default function MissionOrderModal({
       }
     }
   };
-
-  const dayPlan = buildMissionDaysList(
-    form.DepartureDate,
-    form.ReturnDate,
-    MAX_TRAVEL_GRID_DAYS
-  );
 
   const composedDepTime = composeTimeText(depHHMM, depPeriod);
   const composedRetTime = composeTimeText(retHHMM, retPeriod);
@@ -1017,21 +1009,6 @@ export default function MissionOrderModal({
                       />
                     </div>
                   )}
-
-                  {/* Concise Live Per-Day Row Indicator */}
-                  <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50/80 border border-emerald-200/70 text-[11px] font-semibold text-emerald-800 flex items-center justify-between gap-2">
-                    <span>
-                      {dayPlan.days.length <= 1
-                        ? `سيتم ملء سطر واحد تلقائياً (${dayPlan.days[0] || '—'})`
-                        : `سيتم ملء ${dayPlan.days.length} أسطر تلقائياً (سطر لكل يوم)`}
-                      {dayPlan.isCapped ? ` — الحد الأقصى ${MAX_TRAVEL_GRID_DAYS} أيام` : ''}
-                    </span>
-                    {dayPlan.days.length > 1 && (
-                      <span className="font-mono text-[10px] text-emerald-700" dir="ltr">
-                        {dayPlan.days[0]} → {dayPlan.days[dayPlan.days.length - 1]}
-                      </span>
-                    )}
-                  </div>
                 </div>
               )}
 
