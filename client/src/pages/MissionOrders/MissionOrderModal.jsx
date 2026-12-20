@@ -22,9 +22,12 @@ import {
   periodForTime,
   composeTimeText,
   deriveShortPlace,
+  suggestAnnexDestination,
+  buildMissionDaysList,
   parseMissionNotes,
   serializeMissionNotes,
   TIME_PERIODS,
+  MAX_TRAVEL_GRID_DAYS,
 } from '../../components/MissionOrders/missionOrderUtils';
 import {
   resolveEmployeeDirectorate,
@@ -93,12 +96,15 @@ export default function MissionOrderModal({
   const [retHHMM, setRetHHMM] = useState('');
   const [retPeriod, setRetPeriod] = useState('مساءا');
 
-  // Page-2 Annex short overrides (auto-derived until manually edited)
-  const [annexFromTouched, setAnnexFromTouched] = useState(false);
-  const [annexToTouched, setAnnexToTouched] = useState(false);
+  // Page-2 Annex destination settings (auto-derived until manually edited; attestation place is always blank)
+  const [annexDestMode, setAnnexDestMode] = useState('pair'); // 'pair' | 'direct'
+  const [annexDirectLabel, setAnnexDirectLabel] = useState('داخل ولاية الشلف');
   const [annexShortFrom, setAnnexShortFrom] = useState('الشلف');
   const [annexShortTo, setAnnexShortTo] = useState('');
-  const [annexCity, setAnnexCity] = useState('الشلف');
+  const [annexModeTouched, setAnnexModeTouched] = useState(false);
+  const [annexDirectTouched, setAnnexDirectTouched] = useState(false);
+  const [annexFromTouched, setAnnexFromTouched] = useState(false);
+  const [annexToTouched, setAnnexToTouched] = useState(false);
   const [internalNote, setInternalNote] = useState('');
 
   const todayStr = getTodayIsoDate();
@@ -169,11 +175,19 @@ export default function MissionOrderModal({
       const parsedNotes = parseMissionNotes(record.Notes);
       setInternalNote(parsedNotes.note);
 
-      const derivedFrom = deriveShortPlace(record.DepartureLocation) || 'الشلف';
-      const derivedTo = deriveShortPlace(record.Destination);
-      setAnnexShortFrom(parsedNotes.annex.from || derivedFrom);
-      setAnnexShortTo(parsedNotes.annex.to || derivedTo);
-      setAnnexCity(parsedNotes.annex.city || 'الشلف');
+      const suggested = suggestAnnexDestination(
+        record.DepartureLocation,
+        record.Destination,
+        emp?.Province
+      );
+      setAnnexDestMode(parsedNotes.annex.mode || suggested.mode);
+      setAnnexDirectLabel(
+        parsedNotes.annex.direct || suggested.directLabel || 'داخل ولاية الشلف'
+      );
+      setAnnexShortFrom(parsedNotes.annex.from || suggested.from || 'الشلف');
+      setAnnexShortTo(parsedNotes.annex.to || suggested.to);
+      setAnnexModeTouched(Boolean(parsedNotes.annex.mode));
+      setAnnexDirectTouched(Boolean(parsedNotes.annex.direct));
       setAnnexFromTouched(Boolean(parsedNotes.annex.from));
       setAnnexToTouched(Boolean(parsedNotes.annex.to));
 
@@ -219,9 +233,12 @@ export default function MissionOrderModal({
       const rankStr = initEmp ? resolveEmployeeDisplayPosition(initEmp) : '';
       const depLoc = unitStr || DEFAULT_DEPARTURE;
 
-      setAnnexShortFrom(deriveShortPlace(depLoc) || 'الشلف');
+      setAnnexDestMode('pair');
+      setAnnexDirectLabel('داخل ولاية الشلف');
+      setAnnexShortFrom(deriveShortPlace(depLoc, initEmp?.Province) || 'الشلف');
       setAnnexShortTo('');
-      setAnnexCity('الشلف');
+      setAnnexModeTouched(false);
+      setAnnexDirectTouched(false);
       setAnnexFromTouched(false);
       setAnnexToTouched(false);
       setInternalNote('');
@@ -281,7 +298,7 @@ export default function MissionOrderModal({
         DepartureLocation: nextDepLoc,
       }));
       if (!annexFromTouched) {
-        setAnnexShortFrom(deriveShortPlace(nextDepLoc) || 'الشلف');
+        setAnnexShortFrom(deriveShortPlace(nextDepLoc, emp.Province) || 'الشلف');
       }
     } else {
       setForm((prev) => ({
@@ -295,24 +312,51 @@ export default function MissionOrderModal({
   const updateField = (key, val) => {
     setForm((prev) => ({ ...prev, [key]: val }));
     if (key === 'DepartureLocation' && !annexFromTouched) {
-      setAnnexShortFrom(deriveShortPlace(val) || 'الشلف');
+      setAnnexShortFrom(
+        deriveShortPlace(val, selectedEmployee?.Province) || 'الشلف'
+      );
     }
-    if (key === 'Destination' && !annexToTouched) {
-      setAnnexShortTo(deriveShortPlace(val));
+    if (key === 'Destination') {
+      const suggested = suggestAnnexDestination(
+        form.DepartureLocation,
+        val,
+        selectedEmployee?.Province
+      );
+      if (!annexModeTouched) {
+        setAnnexDestMode(suggested.mode);
+      }
+      if (!annexDirectTouched) {
+        setAnnexDirectLabel(suggested.directLabel);
+      }
+      if (!annexToTouched) {
+        setAnnexShortTo(suggested.to);
+      }
     }
   };
+
+  const dayPlan = buildMissionDaysList(
+    form.DepartureDate,
+    form.ReturnDate,
+    MAX_TRAVEL_GRID_DAYS
+  );
 
   const composedDepTime = composeTimeText(depHHMM, depPeriod);
   const composedRetTime = composeTimeText(retHHMM, retPeriod);
   const serializedNotes = serializeMissionNotes(
     internalNote,
     form.PrefillTravelGrid
-      ? { from: annexShortFrom, to: annexShortTo, city: annexCity }
+      ? {
+          mode: annexDestMode,
+          direct: annexDirectLabel,
+          from: annexShortFrom,
+          to: annexShortTo,
+        }
       : {}
   );
 
   // Live 1:1 WYSIWYG preview order object
   const livePreviewOrder = {
+    Employee: selectedEmployee,
     OrderNumber: form.OrderNumber,
     OrderYear: form.OrderYear,
     VerificationCode:
@@ -338,9 +382,10 @@ export default function MissionOrderModal({
     IdDocumentPlace: form.IdDocumentPlace,
     SignatoryTitle: form.SignatoryTitle,
     PrefillTravelGrid: form.PrefillTravelGrid,
+    AnnexDestMode: annexDestMode,
+    AnnexDirectLabel: annexDirectLabel,
     AnnexShortFrom: annexShortFrom,
     AnnexShortTo: annexShortTo,
-    AnnexAttestationCity: annexCity,
     Notes: serializedNotes,
     IssueDate: form.IssueDate,
   };
@@ -879,50 +924,113 @@ export default function MissionOrderModal({
               </label>
 
               {form.PrefillTravelGrid && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-3 rounded-xl bg-white border border-emerald-200/80">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      من (مختصر للجدول)
-                    </label>
-                    <input
-                      type="text"
-                      value={annexShortFrom}
-                      onChange={(e) => {
-                        setAnnexFromTouched(true);
-                        setAnnexShortFrom(e.target.value);
+                <div className="p-3 rounded-xl bg-white border border-emerald-200/80 space-y-2.5">
+                  {/* Destination Mode Toggle: من / إلى vs نص مباشر */}
+                  <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-slate-100 border border-slate-200/80">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAnnexModeTouched(true);
+                        setAnnexDestMode('pair');
                       }}
-                      placeholder="الشلف"
-                      className="w-full h-8 px-2.5 border border-slate-200 rounded-lg text-xs focus:border-emerald-500 outline-none"
-                    />
+                      className={`py-1.5 px-2 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                        annexDestMode === 'pair'
+                          ? 'bg-white text-emerald-700 shadow-xs border border-slate-200/70'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      من / إلى
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAnnexModeTouched(true);
+                        setAnnexDestMode('direct');
+                        if (!annexDirectLabel.trim()) {
+                          setAnnexDirectLabel('داخل ولاية الشلف');
+                        }
+                      }}
+                      className={`py-1.5 px-2 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                        annexDestMode === 'direct'
+                          ? 'bg-white text-emerald-700 shadow-xs border border-slate-200/70'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      نص مباشر (مثال: داخل ولاية الشلف)
+                    </button>
                   </div>
 
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      إلى (مختصر للجدول)
-                    </label>
-                    <input
-                      type="text"
-                      value={annexShortTo}
-                      onChange={(e) => {
-                        setAnnexToTouched(true);
-                        setAnnexShortTo(e.target.value);
-                      }}
-                      placeholder="الجزائر"
-                      className="w-full h-8 px-2.5 border border-slate-200 rounded-lg text-xs focus:border-emerald-500 outline-none"
-                    />
-                  </div>
+                  {annexDestMode === 'pair' ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          من (مختصر للجدول)
+                        </label>
+                        <input
+                          type="text"
+                          name="mo_annex_short_from"
+                          autoComplete="off"
+                          value={annexShortFrom}
+                          onChange={(e) => {
+                            setAnnexFromTouched(true);
+                            setAnnexShortFrom(e.target.value);
+                          }}
+                          placeholder="الشلف"
+                          className="w-full h-8 px-2.5 border border-slate-200 rounded-lg text-xs focus:border-emerald-500 outline-none"
+                        />
+                      </div>
 
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      مكان الإشهاد (بـ)
-                    </label>
-                    <input
-                      type="text"
-                      value={annexCity}
-                      onChange={(e) => setAnnexCity(e.target.value)}
-                      placeholder="الشلف"
-                      className="w-full h-8 px-2.5 border border-slate-200 rounded-lg text-xs focus:border-emerald-500 outline-none"
-                    />
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          إلى (مختصر للجدول)
+                        </label>
+                        <input
+                          type="text"
+                          name="mo_annex_short_to"
+                          autoComplete="off"
+                          value={annexShortTo}
+                          onChange={(e) => {
+                            setAnnexToTouched(true);
+                            setAnnexShortTo(e.target.value);
+                          }}
+                          placeholder="الجزائر"
+                          className="w-full h-8 px-2.5 border border-slate-200 rounded-lg text-xs focus:border-emerald-500 outline-none"
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        نص خانة «الوجهات» في الجدول
+                      </label>
+                      <input
+                        type="text"
+                        name="mo_annex_direct_label"
+                        autoComplete="off"
+                        value={annexDirectLabel}
+                        onChange={(e) => {
+                          setAnnexDirectTouched(true);
+                          setAnnexDirectLabel(e.target.value);
+                        }}
+                        placeholder="داخل ولاية الشلف"
+                        className="w-full h-8 px-2.5 border border-slate-200 rounded-lg text-xs focus:border-emerald-500 outline-none"
+                      />
+                    </div>
+                  )}
+
+                  {/* Concise Live Per-Day Row Indicator */}
+                  <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50/80 border border-emerald-200/70 text-[11px] font-semibold text-emerald-800 flex items-center justify-between gap-2">
+                    <span>
+                      {dayPlan.days.length <= 1
+                        ? `سيتم ملء سطر واحد تلقائياً (${dayPlan.days[0] || '—'})`
+                        : `سيتم ملء ${dayPlan.days.length} أسطر تلقائياً (سطر لكل يوم)`}
+                      {dayPlan.isCapped ? ` — الحد الأقصى ${MAX_TRAVEL_GRID_DAYS} أيام` : ''}
+                    </span>
+                    {dayPlan.days.length > 1 && (
+                      <span className="font-mono text-[10px] text-emerald-700" dir="ltr">
+                        {dayPlan.days[0]} → {dayPlan.days[dayPlan.days.length - 1]}
+                      </span>
+                    )}
                   </div>
                 </div>
               )}

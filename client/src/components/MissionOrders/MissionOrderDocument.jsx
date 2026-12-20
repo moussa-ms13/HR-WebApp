@@ -3,19 +3,22 @@ import DocumentQrBadge from "../OfficialDocuments/DocumentQrBadge";
 import { formatOfficialDateYMD } from "../OfficialDocuments/officialDocumentUtils";
 import {
   extractPureTime,
-  deriveShortPlace,
+  suggestAnnexDestination,
+  buildMissionDaysList,
   parseMissionNotes,
+  MAX_TRAVEL_GRID_DAYS,
 } from "./missionOrderUtils";
 
 /**
  * MissionOrderDocument — «أمر بمهمة / Ordre de Mission»
- * 100% Word-faithful 2-page A4 duplex template:
+ * 100% Word- & Physical-Print-faithful 2-page A4 duplex template:
  *   - Offline local font: 'Sakkal Majalla' (15pt Bold static labels, 15pt Regular filled values)
  *   - Exact A4 geometry: 210mm × 297mm, Page 1 padding 13mm 10mm 10mm 10mm, Page 2 padding 10mm
- *   - Page 1: Zero-stroke corner Algerian flag ribbon, QR verification badge, baseline dotted lines,
- *     and bold static «في أداء مهمته(ها)» separated cleanly from regular employee name.
- *   - Page 2: «ملحق (تابع)» full-height bordered frame, exact 10-column proportions from Word XML,
- *     vertical bottom-to-top rotated dates (btLr), horizontal pure HH:MM times, attestations & footnotes.
+ *   - Inline baseline dot leaders (.mo-dot-leader): dots sit strictly on the same baseline to the
+ *     right and left of filled text — NEVER underlining text values.
+ *   - Page 2 («ملحق (تابع)»): per-day travel rows, vertically merged «وسيلة النقل» column (rowSpan),
+ *     support for both «داخل ولاية الشلف» and «من / إلى» destination modes, and permanently blank
+ *     dotted «بـ: ........ في: ........» attestation lines.
  */
 
 const INK = "#000000";
@@ -60,39 +63,77 @@ const Ltr = ({ children, weight = 400 }) => (
 const ymd = (value) => formatOfficialDateYMD(value, "") || "";
 
 /**
- * Fine baseline-aligned dotted fill span:
- * Dynamic values always render in Sakkal Majalla Regular (font-weight: 400), pure #000000,
- * sitting naturally on a crisp 1px black dotted underline.
+ * Inline baseline dot-leader segment (.mo-dot-leader).
+ * Empty flex item inside `align-items: baseline` aligns its 1px dotted bottom border
+ * directly onto the Arabic script baseline without underlining adjacent text.
  */
-const DottedFill = ({
-  children,
-  flex = 1,
-  align = "center",
-  minWidth = "14mm",
-  paddingX = "4px",
-}) => (
+const DotLeader = ({ flex = 1, minWidth = "8px", margin = "0 3px" }) => (
   <span
+    className="mo-dot-leader"
+    aria-hidden="true"
     style={{
-      flex,
+      flex: `${flex} 1 ${minWidth}`,
       minWidth,
+      height: 0,
       borderBottom: `1px dotted ${INK}`,
-      textAlign: align,
+      margin,
+      alignSelf: "baseline",
+    }}
+  />
+);
+
+/** Dynamic filled value rendered in Sakkal Majalla Regular (400) with ZERO underline. */
+const ValueText = ({ children, fontSize = "15pt" }) => (
+  <span
+    className="mo-inline-value"
+    style={{
       fontWeight: 400,
-      fontSize: "15pt",
-      lineHeight: 1.08,
-      padding: `0 ${paddingX} 1px ${paddingX}`,
+      fontSize,
+      lineHeight: 1.12,
       color: INK,
-      minHeight: "1.08em",
       whiteSpace: "nowrap",
-      overflow: "hidden",
-      textOverflow: "clip",
+      borderBottom: "none",
+      textDecoration: "none",
     }}
   >
     {children}
   </span>
 );
 
-const StaticLabel = ({ children }) => (
+/**
+ * Inline baseline dotted field:
+ * - When `hasValue` is true: `[.mo-dot-leader] [value (no underline)] [.mo-dot-leader]`
+ * - When `hasValue` is false: single continuous `[.mo-dot-leader]`
+ */
+const InlineDottedField = ({
+  hasValue,
+  children,
+  leadFlex = 1,
+  trailFlex = 1,
+  minDotWidth = "8px",
+  emptyMinWidth = "14mm",
+  dotMargin = "0 3px",
+  fontSize = "15pt",
+}) => {
+  if (!hasValue) {
+    return (
+      <DotLeader
+        flex={leadFlex + trailFlex}
+        minWidth={emptyMinWidth}
+        margin={dotMargin}
+      />
+    );
+  }
+  return (
+    <>
+      <DotLeader flex={leadFlex} minWidth={minDotWidth} margin={dotMargin} />
+      <ValueText fontSize={fontSize}>{children}</ValueText>
+      <DotLeader flex={trailFlex} minWidth={minDotWidth} margin={dotMargin} />
+    </>
+  );
+};
+
+const StaticLabel = ({ children, style = null }) => (
   <span
     style={{
       fontWeight: 700,
@@ -100,19 +141,20 @@ const StaticLabel = ({ children }) => (
       lineHeight: 1.15,
       whiteSpace: "nowrap",
       color: INK,
+      ...style,
     }}
   >
     {children}
   </span>
 );
 
-const Page1Row = ({ children, gap = "6px" }) => (
+const Page1Row = ({ children }) => (
   <div
+    className="mo-field-row"
     style={{
       display: "flex",
       alignItems: "baseline",
       width: "100%",
-      gap,
     }}
   >
     {children}
@@ -185,11 +227,21 @@ export function buildMissionOrderQrPayload(order = {}) {
 }
 
 function PageOne({ order }) {
+  const orderNum = String(order.OrderNumber || "").trim();
+  const issuer = String(order.IssuerTitle || "").trim();
   const name = String(order.EmployeeFullName || "").trim();
+  const rank = String(order.EmployeeRankSnapshot || "").trim();
+  const unit = String(order.EmployeeUnitSnapshot || "").trim();
+  const depLoc = String(order.DepartureLocation || "").trim();
+  const dest = String(order.Destination || "").trim();
+  const subject = String(order.MissionSubject || "").trim();
+  const transport = String(order.TransportMode || "").trim();
   const depDate = ymd(order.DepartureDate);
   const retDate = ymd(order.ReturnDate);
   const issueDate = ymd(order.IssueDate);
+  const idDoc = String(order.IdDocument || "").trim();
   const idDate = ymd(order.IdDocumentDate);
+  const idPlace = String(order.IdDocumentPlace || "").trim();
   const depTime = String(order.DepartureTime || "").trim();
   const retTime = String(order.ReturnTime || "").trim();
 
@@ -250,23 +302,23 @@ function PageOne({ order }) {
           <div style={{ paddingRight: "10mm" }}>وزارة المالية</div>
           <div style={{ paddingRight: "3mm" }}>المديرية العامة للأملاك الوطنية</div>
           <div>المديرية الجهوية للأملاك الوطنية بالشلف</div>
-          <div style={{ display: "flex", alignItems: "baseline", gap: "3px" }}>
-            <span style={{ fontWeight: 700 }}>الرقم:</span>
-            <span
-              style={{
-                display: "inline-block",
-                minWidth: "22mm",
-                borderBottom: `1px dotted ${INK}`,
-                textAlign: "center",
-                fontWeight: 400,
-                lineHeight: 1.05,
-                padding: "0 4px",
-              }}
+          <div
+            className="mo-field-row"
+            style={{ display: "flex", alignItems: "baseline", width: "100%" }}
+          >
+            <span style={{ fontWeight: 700, whiteSpace: "nowrap" }}>الرقم:</span>
+            <InlineDottedField
+              hasValue={Boolean(orderNum)}
+              leadFlex={1}
+              trailFlex={1}
+              minDotWidth="4mm"
+              emptyMinWidth="18mm"
+              dotMargin="0 2px"
             >
-              {order.OrderNumber ? <Ltr weight={400}>{order.OrderNumber}</Ltr> : ""}
-            </span>
-            <span style={{ fontWeight: 700 }}>/م.ج.أ.و.ش/</span>
-            <span style={{ fontWeight: 400 }}>
+              <Ltr weight={400}>{orderNum}</Ltr>
+            </InlineDottedField>
+            <span style={{ fontWeight: 700, whiteSpace: "nowrap" }}>/م.ج.أ.و.ش/</span>
+            <span style={{ fontWeight: 400, whiteSpace: "nowrap" }}>
               <Ltr weight={400}>{order.OrderYear || ""}</Ltr>
             </span>
           </div>
@@ -311,94 +363,168 @@ function PageOne({ order }) {
         </div>
       </div>
 
-      {/* Page 1 Form Rows (15pt Bold Labels + 15pt Regular Values on Fine Baseline Dots) */}
+      {/* Page 1 Form Rows (15pt Bold Static Labels + Inline Baseline Dots + 15pt Regular Values) */}
       <div style={{ display: "flex", flexDirection: "column", gap: "5.4mm" }}>
         {/* 1. إن السيد(ة) */}
         <Page1Row>
           <StaticLabel>إن السيد(ة):</StaticLabel>
-          <DottedFill>{order.IssuerTitle || ""}</DottedFill>
+          <InlineDottedField hasValue={Boolean(issuer)}>{issuer}</InlineDottedField>
         </Page1Row>
 
         {/* 2. يأمر السيد(ة) */}
         <Page1Row>
           <StaticLabel>يأمر السيد(ة):</StaticLabel>
-          <DottedFill>{name}</DottedFill>
+          <InlineDottedField hasValue={Boolean(name)}>{name}</InlineDottedField>
         </Page1Row>
 
         {/* 3. المنصب + التابع(ة) */}
-        <Page1Row gap="8px">
+        <Page1Row>
           <StaticLabel>المنصب:</StaticLabel>
-          <DottedFill flex={1.05}>{order.EmployeeRankSnapshot || ""}</DottedFill>
-          <StaticLabel>التابع (ة):</StaticLabel>
-          <DottedFill flex={1.15}>{order.EmployeeUnitSnapshot || ""}</DottedFill>
+          <InlineDottedField
+            hasValue={Boolean(rank)}
+            leadFlex={1}
+            trailFlex={1}
+            minDotWidth="6px"
+          >
+            {rank}
+          </InlineDottedField>
+          <StaticLabel style={{ marginRight: "4px" }}>التابع (ة):</StaticLabel>
+          <InlineDottedField
+            hasValue={Boolean(unit)}
+            leadFlex={1.1}
+            trailFlex={1.1}
+            minDotWidth="6px"
+          >
+            {unit}
+          </InlineDottedField>
         </Page1Row>
 
         {/* 4. بالذهاب في مهمة من + إلى */}
-        <Page1Row gap="8px">
+        <Page1Row>
           <StaticLabel>بالذهاب في مهمة من:</StaticLabel>
-          <DottedFill flex={1.1}>{order.DepartureLocation || ""}</DottedFill>
-          <StaticLabel>إلى:</StaticLabel>
-          <DottedFill flex={1}>{order.Destination || ""}</DottedFill>
+          <InlineDottedField
+            hasValue={Boolean(depLoc)}
+            leadFlex={0.35}
+            trailFlex={0.35}
+            minDotWidth="4px"
+            dotMargin="0 2px"
+          >
+            {depLoc}
+          </InlineDottedField>
+          <StaticLabel style={{ marginRight: "4px" }}>إلى:</StaticLabel>
+          <InlineDottedField
+            hasValue={Boolean(dest)}
+            leadFlex={1.3}
+            trailFlex={1.3}
+            minDotWidth="8px"
+          >
+            {dest}
+          </InlineDottedField>
         </Page1Row>
 
         {/* 5. الموضوع الكامل للمهمة */}
         <Page1Row>
           <StaticLabel>الموضوع الكامل للمهمة:</StaticLabel>
-          <DottedFill>{order.MissionSubject || ""}</DottedFill>
+          <InlineDottedField hasValue={Boolean(subject)}>{subject}</InlineDottedField>
         </Page1Row>
 
         {/* 6. وسائل النقل */}
         <Page1Row>
           <StaticLabel>وسائل النقل:</StaticLabel>
-          <DottedFill>{order.TransportMode || ""}</DottedFill>
+          <InlineDottedField hasValue={Boolean(transport)}>
+            {transport}
+          </InlineDottedField>
         </Page1Row>
 
         {/* 7. تاريخ الذهاب */}
         <Page1Row>
           <StaticLabel>تاريخ الذهاب:</StaticLabel>
-          <DottedFill>
-            {depDate ? <Ltr weight={400}>{depDate}</Ltr> : ""}
-            {depTime ? (
-              <span style={{ marginRight: "16mm", fontWeight: 400 }}>{depTime}</span>
-            ) : null}
-          </DottedFill>
+          {depDate && depTime ? (
+            <>
+              <DotLeader flex={1.1} />
+              <ValueText>
+                <Ltr weight={400}>{depDate}</Ltr>
+              </ValueText>
+              <DotLeader flex={0.75} />
+              <ValueText>{depTime}</ValueText>
+              <DotLeader flex={1.1} />
+            </>
+          ) : (
+            <InlineDottedField hasValue={Boolean(depDate || depTime)}>
+              {depDate ? <Ltr weight={400}>{depDate}</Ltr> : depTime}
+            </InlineDottedField>
+          )}
         </Page1Row>
 
         {/* 8. تاريخ الرجوع */}
         <Page1Row>
           <StaticLabel>تاريخ الرجوع:</StaticLabel>
-          <DottedFill>
-            {retDate ? <Ltr weight={400}>{retDate}</Ltr> : ""}
-            {retTime ? (
-              <span style={{ marginRight: "16mm", fontWeight: 400 }}>{retTime}</span>
-            ) : null}
-          </DottedFill>
+          {retDate && retTime ? (
+            <>
+              <DotLeader flex={1.1} />
+              <ValueText>
+                <Ltr weight={400}>{retDate}</Ltr>
+              </ValueText>
+              <DotLeader flex={0.75} />
+              <ValueText>{retTime}</ValueText>
+              <DotLeader flex={1.1} />
+            </>
+          ) : (
+            <InlineDottedField hasValue={Boolean(retDate || retTime)}>
+              {retDate ? <Ltr weight={400}>{retDate}</Ltr> : retTime}
+            </InlineDottedField>
+          )}
         </Page1Row>
 
-        {/* 9. يرجى من السلطات... + [Regular Name] + [BOLD في أداء مهمته(ها)] + [Trailing Dots] */}
-        <Page1Row gap="6px">
+        {/* 9. يرجى من السلطات... [dots] [Regular Name] [BOLD في أداء مهمته(ها)] [dots] */}
+        <Page1Row>
           <StaticLabel>
             يرجى من السلطات المدنية والعسكرية أن تسهل للسيد (ة):
           </StaticLabel>
-          <DottedFill flex={1.15} minWidth="32mm">
-            {name}
-          </DottedFill>
-          <StaticLabel>في أداء مهمته(ها)</StaticLabel>
-          <DottedFill flex={0.55} minWidth="18mm">
-            {""}
-          </DottedFill>
+          {name ? (
+            <>
+              <DotLeader flex={1} minWidth="8px" />
+              <span style={{ whiteSpace: "nowrap" }}>
+                <ValueText>{name}</ValueText>{" "}
+                <StaticLabel>في أداء مهمته(ها)</StaticLabel>
+              </span>
+              <DotLeader flex={1} minWidth="8px" />
+            </>
+          ) : (
+            <>
+              <DotLeader flex={1.3} minWidth="14mm" />
+              <StaticLabel>في أداء مهمته(ها)</StaticLabel>
+              <DotLeader flex={0.7} minWidth="10mm" />
+            </>
+          )}
         </Page1Row>
 
         {/* 10. وثيقة الهوية + المسلمة في + بـ */}
-        <Page1Row gap="8px">
+        <Page1Row>
           <StaticLabel>وثيقة الهوية:</StaticLabel>
-          <DottedFill flex={1.15}>{order.IdDocument || ""}</DottedFill>
-          <StaticLabel>المسلمة في:</StaticLabel>
-          <DottedFill flex={0.95}>
-            {idDate ? <Ltr weight={400}>{idDate}</Ltr> : ""}
-          </DottedFill>
-          <StaticLabel>بـ:</StaticLabel>
-          <DottedFill flex={0.9}>{order.IdDocumentPlace || ""}</DottedFill>
+          <InlineDottedField
+            hasValue={Boolean(idDoc)}
+            leadFlex={1.15}
+            trailFlex={1.15}
+          >
+            {idDoc}
+          </InlineDottedField>
+          <StaticLabel style={{ marginRight: "4px" }}>المسلمة في:</StaticLabel>
+          <InlineDottedField
+            hasValue={Boolean(idDate)}
+            leadFlex={0.95}
+            trailFlex={0.95}
+          >
+            <Ltr weight={400}>{idDate}</Ltr>
+          </InlineDottedField>
+          <StaticLabel style={{ marginRight: "4px" }}>بـ:</StaticLabel>
+          <InlineDottedField
+            hasValue={Boolean(idPlace)}
+            leadFlex={0.9}
+            trailFlex={0.9}
+          >
+            {idPlace}
+          </InlineDottedField>
         </Page1Row>
       </div>
 
@@ -440,7 +566,7 @@ const GRID_COL_WIDTHS = [
   "7.41%",  // Col 7: العودة إلى الموقع (ساعة)
   "7.90%",  // Col 8: الوصول إلى الموقع (تاريخ عمودي)
   "7.52%",  // Col 9: الوصول إلى الموقع (ساعة)
-  "24.24%", // Col 10: وسيلة النقل
+  "24.24%", // Col 10: وسيلة النقل (مدمجة عمودياً على كامل الأسطر)
 ];
 
 const gridCellBase = {
@@ -452,7 +578,7 @@ const gridCellBase = {
 };
 
 /** Bottom-to-top vertical rotated date matching Word `btLr` cell text direction. */
-const VerticalDate = ({ value }) => {
+const VerticalDate = ({ value, fontSize = "13.5pt" }) => {
   if (!value) return null;
   return (
     <div
@@ -471,7 +597,7 @@ const VerticalDate = ({ value }) => {
           transform: "rotate(180deg)",
           whiteSpace: "nowrap",
           fontWeight: 400,
-          fontSize: "13.5pt",
+          fontSize,
           lineHeight: 1,
           color: INK,
           unicodeBidi: "isolate",
@@ -483,64 +609,86 @@ const VerticalDate = ({ value }) => {
   );
 };
 
-const Page2Dotted = ({ children, flex = 1, fontSize = "14.5pt" }) => (
-  <span
-    style={{
-      flex,
-      borderBottom: `1px dotted ${INK}`,
-      minHeight: "1.05em",
-      textAlign: "center",
-      fontWeight: 400,
-      fontSize,
-      lineHeight: 1.05,
-      padding: "0 3px 1px 3px",
-      whiteSpace: "nowrap",
-      overflow: "hidden",
-    }}
-  >
-    {children}
-  </span>
-);
+function getGridScaleForRowCount(totalRows) {
+  if (totalRows <= 3) {
+    return { rowHeight: "22mm", vDateSize: "13.5pt", cellFontSize: "13.5pt", emptyGap: "2mm" };
+  }
+  if (totalRows === 4) {
+    return { rowHeight: "18mm", vDateSize: "12.5pt", cellFontSize: "13pt", emptyGap: "1.5mm" };
+  }
+  if (totalRows === 5) {
+    return { rowHeight: "16mm", vDateSize: "12pt", cellFontSize: "12.5pt", emptyGap: "1.2mm" };
+  }
+  if (totalRows === 6) {
+    return { rowHeight: "14.2mm", vDateSize: "11pt", cellFontSize: "12pt", emptyGap: "1mm" };
+  }
+  return { rowHeight: "12.5mm", vDateSize: "10.5pt", cellFontSize: "11.5pt", emptyGap: "0.8mm" };
+}
 
 function PageTwo({ order }) {
   const prefill = Boolean(order.PrefillTravelGrid);
   const name = String(order.EmployeeFullName || "").trim();
+  const empProvince = order.Employee?.Province || order.employee?.Province || "";
   const parsedNotes = parseMissionNotes(order.Notes);
+  const suggested = suggestAnnexDestination(
+    order.DepartureLocation,
+    order.Destination,
+    empProvince
+  );
+
+  const destMode =
+    order.AnnexDestMode === "direct" || order.AnnexDestMode === "pair"
+      ? order.AnnexDestMode
+      : parsedNotes.annex.mode || suggested.mode;
+
+  const directLabel =
+    String(order.AnnexDirectLabel ?? parsedNotes.annex.direct ?? "").trim() ||
+    suggested.directLabel ||
+    "داخل ولاية الشلف";
 
   const shortFrom =
     String(order.AnnexShortFrom ?? parsedNotes.annex.from ?? "").trim() ||
-    deriveShortPlace(order.DepartureLocation) ||
-    "الشلف";
-  const shortTo =
-    String(order.AnnexShortTo ?? parsedNotes.annex.to ?? "").trim() ||
-    deriveShortPlace(order.Destination);
-  const attestationCity =
-    String(order.AnnexAttestationCity ?? parsedNotes.annex.city ?? "").trim() ||
+    suggested.from ||
     "الشلف";
 
-  const depDate = ymd(order.DepartureDate);
-  const retDate = ymd(order.ReturnDate);
+  const shortTo =
+    String(order.AnnexShortTo ?? parsedNotes.annex.to ?? "").trim() ||
+    suggested.to;
+
   const depHHMM = extractPureTime(order.DepartureTime);
   const retHHMM = extractPureTime(order.ReturnTime);
 
-  const rowHeights = ["25mm", "20mm", "20mm"];
+  const { days: rawDays } = prefill
+    ? buildMissionDaysList(order.DepartureDate, order.ReturnDate, MAX_TRAVEL_GRID_DAYS)
+    : { days: [] };
 
-  const getRowValues = (idx) => {
-    if (!prefill || idx !== 0) return null;
+  const fallbackDay = ymd(order.DepartureDate);
+  const activeDays = prefill
+    ? rawDays.length > 0
+      ? rawDays
+      : fallbackDay
+      ? [fallbackDay]
+      : []
+    : [];
+
+  // Always render at least 3 rows; scale up cleanly to 4..7 rows for multi-day missions
+  const totalRows = Math.max(3, activeDays.length);
+  const scale = getGridScaleForRowCount(totalRows);
+
+  const travelRows = Array.from({ length: totalRows }, (_, rowIdx) => {
+    const dayDate = rowIdx < activeDays.length ? activeDays[rowIdx] : "";
+    if (!dayDate) return null;
     return {
-      from: shortFrom,
-      to: shortTo,
-      // Pairs of [verticalDate, horizontalHHMM] for the 4 travel stages:
-      // 1) الذهاب من الموقع  2) الوصول إلى الوجهة  3) العودة إلى الموقع  4) الوصول إلى الموقع
+      dayDate,
+      // 4 travel stages: [الذهاب من الموقع, الوصول إلى الوجهة, العودة إلى الموقع, الوصول إلى الموقع]
       pairs: [
-        [depDate, depHHMM],
-        [depDate, ""],
-        [retDate, ""],
-        [retDate, retHHMM],
+        [dayDate, depHHMM],
+        [dayDate, ""],
+        [dayDate, ""],
+        [dayDate, retHHMM],
       ],
-      transport: order.TransportMode || "",
     };
-  };
+  });
 
   return (
     <div
@@ -584,7 +732,7 @@ function PageTwo({ order }) {
           style={{
             borderBottom: `1px solid ${INK}`,
             padding: "1.5mm 3mm 2mm 3mm",
-            height: "22mm",
+            height: "21.5mm",
             boxSizing: "border-box",
             display: "flex",
             flexDirection: "column",
@@ -609,7 +757,7 @@ function PageTwo({ order }) {
           </div>
         </div>
 
-        {/* Row 1: التسبيق المالي */}
+        {/* Row 1: التسبيق المالي (Inline Baseline Dots) */}
         <div
           style={{
             borderBottom: `1px solid ${INK}`,
@@ -618,26 +766,28 @@ function PageTwo({ order }) {
             lineHeight: 1.25,
             display: "flex",
             flexDirection: "column",
-            gap: "2.2mm",
+            gap: "2mm",
           }}
         >
-          <div>
-            <div>تسبيق محصل عند الذهاب – حصل على المبلغ:</div>
-            <div style={{ borderBottom: `1px dotted ${INK}`, height: "3.2mm", width: "100%" }} />
+          <div className="mo-field-row" style={{ display: "flex", alignItems: "baseline", width: "100%" }}>
+            <span style={{ whiteSpace: "nowrap" }}>
+              تسبيق محصل عند الذهاب – حصل على المبلغ:
+            </span>
+            <DotLeader flex={1} />
           </div>
-          <div style={{ display: "flex", alignItems: "baseline", gap: "4px" }}>
+          <div className="mo-field-row" style={{ display: "flex", alignItems: "baseline", width: "100%" }}>
             <span style={{ whiteSpace: "nowrap" }}>
               بعنوان أن تسبيق تبعا لكشف الحساب رقم:
             </span>
-            <Page2Dotted flex={1} />
+            <DotLeader flex={1} />
             <span style={{ whiteSpace: "nowrap" }}>لهذا اليوم.</span>
-            <Page2Dotted flex={0.95} />
+            <DotLeader flex={0.95} />
           </div>
-          <div style={{ display: "flex", alignItems: "baseline", gap: "4px", width: "56%" }}>
+          <div className="mo-field-row" style={{ display: "flex", alignItems: "baseline", width: "58%" }}>
             <span style={{ whiteSpace: "nowrap" }}>بـ:</span>
-            <Page2Dotted flex={1} />
+            <DotLeader flex={1} />
             <span style={{ whiteSpace: "nowrap" }}>في:</span>
-            <Page2Dotted flex={1} />
+            <DotLeader flex={1} />
           </div>
         </div>
 
@@ -655,7 +805,7 @@ function PageTwo({ order }) {
           تنفيذ التنقل
         </div>
 
-        {/* Rows 3–7: 10-Column Travel Execution Grid */}
+        {/* Rows 3+: 10-Column Travel Execution Grid */}
         <table
           style={{
             width: "100%",
@@ -670,7 +820,7 @@ function PageTwo({ order }) {
             ))}
           </colgroup>
           <thead>
-            <tr style={{ height: "7.5mm" }}>
+            <tr style={{ height: "7.8mm" }}>
               <th
                 rowSpan={2}
                 style={{
@@ -690,6 +840,8 @@ function PageTwo({ order }) {
                   borderTop: "none",
                   fontWeight: 700,
                   fontSize: "15pt",
+                  padding: "2px 4px",
+                  lineHeight: 1.3,
                 }}
               >
                 التواريخ - الساعات
@@ -731,133 +883,186 @@ function PageTwo({ order }) {
             </tr>
           </thead>
           <tbody>
-            {[0, 1, 2].map((rowIdx) => {
-              const rv = getRowValues(rowIdx);
-              return (
-                <tr key={rowIdx} style={{ height: rowHeights[rowIdx] }}>
-                  {/* Col 1: الوجهات (من / إلى) */}
-                  <td
-                    style={{
-                      ...gridCellBase,
-                      borderRight: "none",
-                      textAlign: "right",
-                      verticalAlign: "middle",
-                      padding: "1.5mm 2mm",
-                      fontSize: "13.5pt",
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "baseline",
-                        gap: "3px",
-                        marginBottom: "2mm",
-                      }}
-                    >
-                      <span style={{ whiteSpace: "nowrap" }}>من:</span>
-                      <span
+            {travelRows.map((rv, rowIdx) => (
+              <tr key={rowIdx} style={{ height: scale.rowHeight }}>
+                {/* Col 1: الوجهات */}
+                <td
+                  style={{
+                    ...gridCellBase,
+                    borderRight: "none",
+                    textAlign: rv && destMode === "direct" ? "center" : "right",
+                    verticalAlign: "middle",
+                    padding: "1mm 2mm",
+                    fontSize: scale.cellFontSize,
+                  }}
+                >
+                  {rv ? (
+                    destMode === "direct" ? (
+                      <div
                         style={{
-                          flex: 1,
-                          borderBottom: rv?.from ? "none" : `1px dotted ${INK}`,
+                          textAlign: "center",
                           fontWeight: 400,
-                          lineHeight: 1.05,
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
+                          lineHeight: 1.18,
+                          wordBreak: "keep-all",
                         }}
                       >
-                        {rv?.from || ""}
-                      </span>
-                    </div>
-                    <div style={{ display: "flex", alignItems: "baseline", gap: "3px" }}>
-                      <span style={{ whiteSpace: "nowrap" }}>إلى:</span>
-                      <span
-                        style={{
-                          flex: 1,
-                          borderBottom: rv?.to ? "none" : `1px dotted ${INK}`,
-                          fontWeight: 400,
-                          lineHeight: 1.05,
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                        }}
-                      >
-                        {rv?.to || ""}
-                      </span>
-                    </div>
-                  </td>
-
-                  {/* Cols 2–9: 4 pairs of [Vertical Date, Horizontal Pure HH:MM] */}
-                  {[0, 1, 2, 3].map((pairIdx) => {
-                    const dateVal = rv?.pairs?.[pairIdx]?.[0] || "";
-                    const timeVal = rv?.pairs?.[pairIdx]?.[1] || "";
-                    return (
-                      <React.Fragment key={pairIdx}>
-                        <td style={{ ...gridCellBase, padding: "1px 0" }}>
-                          <VerticalDate value={dateVal} />
-                        </td>
-                        <td
+                        {directLabel}
+                      </div>
+                    ) : (
+                      <>
+                        <div
+                          className="mo-field-row"
                           style={{
-                            ...gridCellBase,
-                            fontSize: "13.5pt",
-                            fontWeight: 400,
+                            display: "flex",
+                            alignItems: "baseline",
+                            width: "100%",
+                            marginBottom: scale.emptyGap,
                           }}
                         >
-                          {timeVal ? <Ltr weight={400}>{timeVal}</Ltr> : ""}
-                        </td>
-                      </React.Fragment>
-                    );
-                  })}
+                          <span style={{ whiteSpace: "nowrap" }}>من:</span>
+                          {shortFrom ? (
+                            <span
+                              style={{
+                                marginRight: "3px",
+                                fontWeight: 400,
+                                lineHeight: 1.1,
+                                whiteSpace: "nowrap",
+                                overflow: "hidden",
+                              }}
+                            >
+                              {shortFrom}
+                            </span>
+                          ) : (
+                            <DotLeader flex={1} minWidth="6px" margin="0 2px" />
+                          )}
+                        </div>
+                        <div
+                          className="mo-field-row"
+                          style={{ display: "flex", alignItems: "baseline", width: "100%" }}
+                        >
+                          <span style={{ whiteSpace: "nowrap" }}>إلى:</span>
+                          {shortTo ? (
+                            <span
+                              style={{
+                                marginRight: "3px",
+                                fontWeight: 400,
+                                lineHeight: 1.1,
+                                whiteSpace: "nowrap",
+                                overflow: "hidden",
+                              }}
+                            >
+                              {shortTo}
+                            </span>
+                          ) : (
+                            <DotLeader flex={1} minWidth="6px" margin="0 2px" />
+                          )}
+                        </div>
+                      </>
+                    )
+                  ) : (
+                    <>
+                      <div
+                        className="mo-field-row"
+                        style={{
+                          display: "flex",
+                          alignItems: "baseline",
+                          width: "100%",
+                          marginBottom: scale.emptyGap,
+                        }}
+                      >
+                        <span style={{ whiteSpace: "nowrap" }}>من:</span>
+                        <DotLeader flex={1} minWidth="6px" margin="0 2px" />
+                      </div>
+                      <div
+                        className="mo-field-row"
+                        style={{ display: "flex", alignItems: "baseline", width: "100%" }}
+                      >
+                        <span style={{ whiteSpace: "nowrap" }}>إلى:</span>
+                        <DotLeader flex={1} minWidth="6px" margin="0 2px" />
+                      </div>
+                    </>
+                  )}
+                </td>
 
-                  {/* Col 10: وسيلة النقل */}
+                {/* Cols 2–9: 4 pairs of [Vertical Date, Horizontal Pure HH:MM] */}
+                {[0, 1, 2, 3].map((pairIdx) => {
+                  const dateVal = rv?.pairs?.[pairIdx]?.[0] || "";
+                  const timeVal = rv?.pairs?.[pairIdx]?.[1] || "";
+                  return (
+                    <React.Fragment key={pairIdx}>
+                      <td style={{ ...gridCellBase, padding: "1px 0" }}>
+                        <VerticalDate value={dateVal} fontSize={scale.vDateSize} />
+                      </td>
+                      <td
+                        style={{
+                          ...gridCellBase,
+                          fontSize: scale.cellFontSize,
+                          fontWeight: 400,
+                        }}
+                      >
+                        {timeVal ? <Ltr weight={400}>{timeVal}</Ltr> : ""}
+                      </td>
+                    </React.Fragment>
+                  );
+                })}
+
+                {/* Col 10: وسيلة النقل — Merged Vertically Across ALL Rows (Row 0 ONLY) */}
+                {rowIdx === 0 && (
                   <td
+                    rowSpan={totalRows}
+                    className="mo-merged-transport-cell"
                     style={{
                       ...gridCellBase,
                       borderLeft: "none",
+                      verticalAlign: "middle",
+                      textAlign: "center",
                       fontSize: "14.5pt",
                       fontWeight: 400,
+                      padding: "2mm",
                     }}
                   >
-                    {rv?.transport || ""}
+                    {prefill ? order.TransportMode || "" : ""}
                   </td>
-                </tr>
-              );
-            })}
+                )}
+              </tr>
+            ))}
           </tbody>
         </table>
 
         {/* Row 8: مجموع مدة التنقل */}
         <div
+          className="mo-field-row"
           style={{
             borderBottom: `1px solid ${INK}`,
             padding: "1.2mm 3mm",
             fontSize: "14.5pt",
             display: "flex",
             alignItems: "baseline",
-            gap: "5px",
           }}
         >
           <span style={{ whiteSpace: "nowrap" }}>مجموع مدة التنقل:</span>
-          <Page2Dotted flex={1.1} />
+          <DotLeader flex={1.1} />
           <span style={{ whiteSpace: "nowrap" }}>أيام:</span>
-          <Page2Dotted flex={0.9} />
+          <DotLeader flex={0.9} />
           <span style={{ whiteSpace: "nowrap" }}>ساعات:</span>
-          <Page2Dotted flex={1.1} />
+          <DotLeader flex={1.1} />
         </div>
 
         {/* Row 9: عدد الليالي في ضيافة المصلحة المستقبلة */}
         <div
+          className="mo-field-row"
           style={{
             borderBottom: `1px solid ${INK}`,
             padding: "1.2mm 3mm",
             fontSize: "14.5pt",
             display: "flex",
             alignItems: "baseline",
-            gap: "5px",
           }}
         >
           <span style={{ whiteSpace: "nowrap" }}>
             عدد الليالي في ضيافة المصلحة المستقبلة:
           </span>
-          <Page2Dotted flex={1} />
+          <DotLeader flex={1} />
         </div>
 
         {/* Row 10: Flex-Fill Bottom Cell — Attestations, Signatures & Pinned Footnotes */}
@@ -877,42 +1082,79 @@ function PageTwo({ order }) {
               justifyContent: "space-between",
               gap: "8mm",
               fontSize: "14.5pt",
-              lineHeight: 1.35,
+              lineHeight: 1.32,
             }}
           >
             {/* Right Column: Employee Attestation (2) */}
-            <div style={{ flex: 1.15, display: "flex", flexDirection: "column", gap: "1.2mm" }}>
-              <div style={{ display: "flex", alignItems: "baseline", gap: "4px" }}>
+            <div style={{ flex: 1.15, display: "flex", flexDirection: "column", gap: "1.1mm" }}>
+              <div
+                className="mo-field-row"
+                style={{ display: "flex", alignItems: "baseline", width: "100%" }}
+              >
                 <span style={{ whiteSpace: "nowrap" }}>
-                  ـ إن <sup style={{ fontSize: "9.5pt" }}>(2)</sup> السيد/السيدة:
+                  – إن <sup style={{ fontSize: "9.5pt" }}>(2)</sup> السيد/السيدة:
                 </span>
-                <Page2Dotted flex={1}>{prefill ? name : ""}</Page2Dotted>
+                <InlineDottedField
+                  hasValue={Boolean(prefill && name)}
+                  fontSize="14.5pt"
+                >
+                  {prefill ? name : ""}
+                </InlineDottedField>
               </div>
               <div style={{ paddingRight: "3mm" }}>يشهد بصحة البيانات المسجلة أعلاه</div>
-              <div style={{ display: "flex", alignItems: "baseline", gap: "4px", marginTop: "0.8mm" }}>
+              {/* ALWAYS BLANK per official standard — never prefill الشلف or any city */}
+              <div
+                className="mo-field-row"
+                style={{
+                  display: "flex",
+                  alignItems: "baseline",
+                  width: "100%",
+                  marginTop: "0.8mm",
+                }}
+              >
                 <span style={{ whiteSpace: "nowrap" }}>بـ:</span>
-                <Page2Dotted flex={0.9}>{prefill ? attestationCity : ""}</Page2Dotted>
+                <DotLeader flex={0.95} />
                 <span style={{ whiteSpace: "nowrap" }}>في:</span>
-                <Page2Dotted flex={1.1} />
+                <DotLeader flex={1.05} />
               </div>
-              <div style={{ textAlign: "center", marginTop: "4.5mm", fontSize: "14.5pt" }}>
+              <div
+                style={{
+                  textAlign: "center",
+                  marginTop: totalRows >= 6 ? "2mm" : "4mm",
+                  fontSize: "14.5pt",
+                }}
+              >
                 الإمضاء
               </div>
             </div>
 
             {/* Left Column: Host Authority Attestation (3) */}
-            <div style={{ flex: 0.95, display: "flex", flexDirection: "column", gap: "1.2mm" }}>
+            <div style={{ flex: 0.95, display: "flex", flexDirection: "column", gap: "1.1mm" }}>
               <div>
-                ـ يثبت <sup style={{ fontSize: "9.5pt" }}>(3)</sup> حقيقة الخدمة وصحة
+                – يثبت <sup style={{ fontSize: "9.5pt" }}>(3)</sup> حقيقة الخدمة وصحة
               </div>
               <div style={{ paddingRight: "4mm" }}>المعلومات المسجلة أعلاه</div>
-              <div style={{ display: "flex", alignItems: "baseline", gap: "4px", marginTop: "0.8mm" }}>
+              <div
+                className="mo-field-row"
+                style={{
+                  display: "flex",
+                  alignItems: "baseline",
+                  width: "100%",
+                  marginTop: "0.8mm",
+                }}
+              >
                 <span style={{ whiteSpace: "nowrap" }}>حرر بـ:</span>
-                <Page2Dotted flex={0.9} />
+                <DotLeader flex={0.95} />
                 <span style={{ whiteSpace: "nowrap" }}>في:</span>
-                <Page2Dotted flex={1.1} />
+                <DotLeader flex={1.05} />
               </div>
-              <div style={{ textAlign: "center", marginTop: "4.5mm", fontSize: "14.5pt" }}>
+              <div
+                style={{
+                  textAlign: "center",
+                  marginTop: totalRows >= 6 ? "2mm" : "4mm",
+                  fontSize: "14.5pt",
+                }}
+              >
                 الإمضاء
               </div>
             </div>
@@ -923,7 +1165,7 @@ function PageTwo({ order }) {
             style={{
               marginTop: "auto",
               fontSize: "12pt",
-              lineHeight: 1.22,
+              lineHeight: 1.2,
               textAlign: "right",
             }}
           >

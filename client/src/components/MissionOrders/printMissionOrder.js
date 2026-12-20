@@ -98,6 +98,23 @@ export function printMissionOrderInIframe(rawOrder = {}, customTitle = "") {
       outline: none !important;
       box-shadow: none !important;
     }
+    .mo-field-row {
+      display: flex;
+      align-items: baseline;
+      width: 100%;
+    }
+    .mo-dot-leader {
+      flex: 1 1 8px;
+      min-width: 8px;
+      height: 0;
+      border-bottom: 1px dotted #000000;
+      margin: 0 3px;
+      align-self: baseline;
+    }
+    .mo-inline-value {
+      border-bottom: none !important;
+      text-decoration: none !important;
+    }
     @page {
       size: A4 portrait;
       margin: 0mm !important;
