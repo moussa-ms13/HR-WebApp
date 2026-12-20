@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { MoreHorizontal, Loader2 } from 'lucide-react';
-import ActionTooltip from './ActionTooltip';
+import ActionTooltip, { dismissAllTooltips } from './ActionTooltip';
 
 const INLINE_VARIANT_STYLES = {
   default:
@@ -61,6 +61,7 @@ export default function RowActions({
 
   useEffect(() => {
     if (!menuOpen) return;
+    dismissAllTooltips();
     computeMenuPosition();
     const raf = requestAnimationFrame(computeMenuPosition);
 
@@ -127,6 +128,7 @@ export default function RowActions({
               disabled={action.disabled || action.loading}
               onClick={(e) => {
                 e.stopPropagation();
+                dismissAllTooltips();
                 if (!action.disabled && !action.loading) {
                   action.onClick?.(e);
                 }
@@ -153,6 +155,7 @@ export default function RowActions({
               aria-expanded={menuOpen}
               onClick={(e) => {
                 e.stopPropagation();
+                dismissAllTooltips();
                 if (!menuOpen) computeMenuPosition();
                 setMenuOpen((prev) => !prev);
               }}
@@ -201,6 +204,7 @@ export default function RowActions({
                         disabled={action.disabled || action.loading}
                         onClick={(e) => {
                           e.stopPropagation();
+                          dismissAllTooltips();
                           setMenuOpen(false);
                           if (!action.disabled && !action.loading) {
                             action.onClick?.(e);

@@ -563,7 +563,7 @@ const EmployeesList = () => {
                       <ProfileCompletenessBadge isComplete={emp.IsProfileComplete} />
                     </td>
 
-                    {/* Standardized Actions (3 Inline Icons + ••• Overflow Portal Menu) */}
+                    {/* Standardized Actions (3 Inline Icons [View, Edit, Delete] + ••• Overflow [Official Documents]) */}
                     <td className="py-3 px-4 text-center w-[140px]">
                       <RowActions
                         actions={[
@@ -579,6 +579,24 @@ const EmployeesList = () => {
                             },
                           },
                           {
+                            key: 'edit',
+                            label: 'تعديل بيانات الموظف',
+                            icon: Pencil,
+                            hidden: !hasPermission('checkBoxEdit'),
+                            onClick: () => {
+                              setSelectedEmployee(emp);
+                              setIsModalOpen(true);
+                            },
+                          },
+                          {
+                            key: 'delete',
+                            label: 'حذف الموظف',
+                            icon: Trash2,
+                            variant: 'danger',
+                            hidden: !hasPermission('checkBoxDelete'),
+                            onClick: () => handleDelete(emp),
+                          },
+                          {
                             key: 'work-certificate',
                             label: 'إصدار شهادة عمل',
                             icon: Printer,
@@ -590,16 +608,6 @@ const EmployeesList = () => {
                               }),
                           },
                           {
-                            key: 'edit',
-                            label: 'تعديل بيانات الموظف',
-                            icon: Pencil,
-                            hidden: !hasPermission('checkBoxEdit'),
-                            onClick: () => {
-                              setSelectedEmployee(emp);
-                              setIsModalOpen(true);
-                            },
-                          },
-                          {
                             key: 'work-declaration',
                             label: 'إصدار إقرار بالعمل',
                             icon: FileText,
@@ -609,15 +617,6 @@ const EmployeesList = () => {
                                 type: 'work-declaration',
                                 employee: emp,
                               }),
-                          },
-                          {
-                            key: 'delete',
-                            label: 'حذف الموظف',
-                            icon: Trash2,
-                            variant: 'danger',
-                            dividerBefore: true,
-                            hidden: !hasPermission('checkBoxDelete'),
-                            onClick: () => handleDelete(emp),
                           },
                         ]}
                       />
