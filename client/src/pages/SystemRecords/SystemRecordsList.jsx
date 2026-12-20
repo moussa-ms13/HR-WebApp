@@ -2,12 +2,21 @@ import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import useSWR from 'swr';
 import SystemRecordsService from '../../services/systemRecordsService';
-import { 
-  Search, Loader2, FileSpreadsheet, History, 
-  ChevronDown, ChevronRight, ChevronLeft, ArrowUpDown 
+import {
+  Search,
+  FileSpreadsheet,
+  History,
+  ChevronDown,
+  ChevronRight,
+  ChevronLeft,
+  ArrowUpDown,
 } from 'lucide-react';
 import { DateText, formatDateTime } from '../../utils/formatDate';
 import { formatEmployeeName } from '../../utils/employeeUtils';
+import TableSkeletonRows, {
+  computeSkeletonRowCount,
+  TableRevalidatingBar,
+} from '../../components/common/TableSkeletonRows';
 import * as XLSX from 'xlsx';
 
 const HeaderCell = ({ 
@@ -71,11 +80,13 @@ const SystemRecordsList = () => {
     }
   }, []);
   
-  const { data, error, isLoading } = useSWR(
+  const { data, isLoading, isValidating } = useSWR(
     ['/api/system-records', page, limit, search, actionFilter, sortBy, sortOrder],
     fetchRecords,
     { revalidateOnFocus: false, keepPreviousData: true }
   );
+  const showLoading = isLoading && !data;
+  const isRefreshing = Boolean(data) && isValidating;
 
   const rawData = data?.data;
   const records = Array.isArray(rawData) ? rawData : (rawData?.records || data?.records || []);
@@ -190,30 +201,44 @@ const SystemRecordsList = () => {
       </div>
 
       {/* Standalone Table Card */}
-      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden flex-1 flex flex-col relative">
-        <div className="overflow-x-auto flex-1 custom-scrollbar">
+      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden flex-1 min-h-0 flex flex-col relative">
+        <TableRevalidatingBar active={isRefreshing} />
+        <div className="overflow-auto flex-1 min-h-0 custom-scrollbar">
           <table className="w-full text-right border-collapse">
             <thead className="sticky top-0 z-10 bg-white">
               <tr>
-                <HeaderCell label="المعرف" sortKey="Id" currentSort={sortBy} onSort={handleSort} />
-                <HeaderCell label="تاريخ الحركة" sortKey="CreatedDate" currentSort={sortBy} onSort={handleSort} />
-                <HeaderCell label="عنوان الحركة" sortKey="Title" currentSort={sortBy} onSort={handleSort} />
-                <HeaderCell label="الموظف المعني" sortKey="Employee" currentSort={sortBy} onSort={handleSort} />
-                <HeaderCell label="المنفذ" sortKey="UserFullName" currentSort={sortBy} onSort={handleSort} />
+                <HeaderCell label="المعرف" sortKey="Id" currentSort={sortBy} onSort={handleSort} className="w-[100px]" />
+                <HeaderCell label="تاريخ الحركة" sortKey="CreatedDate" currentSort={sortBy} onSort={handleSort} className="w-[165px]" />
+                <HeaderCell label="عنوان الحركة" sortKey="Title" currentSort={sortBy} onSort={handleSort} className="w-[180px]" />
+                <HeaderCell label="الموظف المعني" sortKey="Employee" currentSort={sortBy} onSort={handleSort} className="w-[180px]" />
+                <HeaderCell label="المنفذ" sortKey="UserFullName" currentSort={sortBy} onSort={handleSort} className="w-[160px]" />
                 <th className="py-4 px-4 font-medium text-sm text-gray-500 whitespace-nowrap bg-white border-b border-gray-100 select-none">
                   الوصف
                 </th>
-                <HeaderCell label="اسم الجهاز" sortKey="DeviceName" currentSort={sortBy} onSort={handleSort} />
+                <HeaderCell label="اسم الجهاز" sortKey="DeviceName" currentSort={sortBy} onSort={handleSort} className="w-[155px]" />
               </tr>
             </thead>
-            <tbody className="text-sm divide-y divide-gray-100">
-              {isLoading && !data ? (
-                <tr>
-                  <td colSpan="7" className="py-12 text-center text-gray-400">
-                    <Loader2 size={32} className="animate-spin mx-auto mb-2 text-emerald-500" />
-                    جاري تحميل البيانات...
-                  </td>
-                </tr>
+            <tbody
+              aria-busy={showLoading || isRefreshing}
+              className="text-sm divide-y divide-gray-100"
+            >
+              {showLoading ? (
+                <TableSkeletonRows
+                  rowCount={computeSkeletonRowCount({
+                    page,
+                    pageSize: limit,
+                    total: meta.total || null,
+                  })}
+                  columns={[
+                    { shape: 'text', barWidth: 'w-12' },
+                    { shape: 'date', barWidth: 'w-28' },
+                    { shape: 'text', barWidth: 'w-28' },
+                    { shape: 'text', barWidth: 'w-32' },
+                    { shape: 'text', barWidth: 'w-28' },
+                    { shape: 'text', barWidth: 'w-56' },
+                    { shape: 'text', barWidth: 'w-24' },
+                  ]}
+                />
               ) : records.length === 0 ? (
                 <tr>
                   <td colSpan="7" className="py-12 text-center text-gray-400">
@@ -260,13 +285,17 @@ const SystemRecordsList = () => {
         </div>
 
         {/* Unified Bottom Pagination Footer */}
-        <div className="bg-white px-6 py-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+        <div
+          className={`bg-white px-6 py-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 transition-opacity ${
+            showLoading ? 'opacity-60 pointer-events-none' : ''
+          }`}
+        >
           {/* RTL order: السابق (right) → Page (middle) → التالي (left) */}
           <div className="flex gap-2">
             <button
               id="records-prev-page"
               onClick={() => setPage(p => Math.max(1, p - 1))}
-              disabled={page === 1 || isLoading}
+              disabled={page === 1 || showLoading}
               className="flex items-center gap-1 px-4 py-1.5 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors cursor-pointer"
             >
               <ChevronRight size={15} />
@@ -278,7 +307,7 @@ const SystemRecordsList = () => {
             <button
               id="records-next-page"
               onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-              disabled={page === totalPages || totalPages === 0 || isLoading}
+              disabled={page === totalPages || totalPages === 0 || showLoading}
               className="flex items-center gap-1 px-4 py-1.5 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors cursor-pointer"
             >
               التالي
@@ -295,8 +324,9 @@ const SystemRecordsList = () => {
             <select 
               id="records-limit-select"
               value={limit}
+              disabled={showLoading}
               onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }}
-              className="border border-gray-200 rounded-lg px-2 py-1 outline-none bg-white text-slate-800 cursor-pointer text-xs"
+              className="border border-gray-200 rounded-lg px-2 py-1 outline-none bg-white text-slate-800 cursor-pointer text-xs disabled:opacity-60"
             >
               <option value={25}>25</option>
               <option value={50}>50</option>

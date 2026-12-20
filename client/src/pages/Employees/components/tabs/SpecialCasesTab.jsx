@@ -11,8 +11,10 @@ import {
   ALL_SPECIAL_CASE_TYPES,
 } from '../../../../utils/specialCasesConstants';
 import ReintegrateModal from '../../../SpecialCases/components/ReintegrateModal';
-import { Shield, Edit3, Trash2, Loader2, UserCheck } from 'lucide-react';
+import { Shield, Pencil, Trash2, UserCheck } from 'lucide-react';
 import { SpecialCaseStatusBadge, default as UnifiedBadge } from '../../../../components/common/UnifiedBadge';
+import RowActions from '../../../../components/common/RowActions';
+import TableSkeletonRows from '../../../../components/common/TableSkeletonRows';
 
 const CASE_TYPE_COLORS = {
   'استقالة': { bg: 'bg-red-50', border: 'border-red-300', text: 'text-red-800' },
@@ -148,17 +150,24 @@ const SpecialCasesTab = ({ employee, onRefresh, showConfirm, closeConfirm }) => 
                 <th className="py-4 px-6 font-medium">الوجهة</th>
                 <th className="py-4 px-6 font-medium">المرجع</th>
                 <th className="py-4 px-6 font-medium text-center">الحالة الإدارية</th>
-                <th className="py-4 px-6 font-medium w-24 text-center">إجراءات</th>
+                <th className="py-4 px-6 font-medium w-[140px] text-center">الإجراءات</th>
               </tr>
             </thead>
-            <tbody className="text-sm text-slate-700 divide-y divide-gray-100">
-              {isSpecialCasesLoading ? (
-                <tr>
-                  <td colSpan="7" className="py-12 text-center text-gray-400">
-                    <Loader2 size={32} className="animate-spin mx-auto mb-2 text-emerald-500" />
-                    جاري تحميل البيانات...
-                  </td>
-                </tr>
+            <tbody aria-busy={isSpecialCasesLoading} className="text-sm text-slate-700 divide-y divide-gray-100">
+              {isSpecialCasesLoading && specialCases.length === 0 ? (
+                <TableSkeletonRows
+                  rowCount={3}
+                  cellPaddingClass="py-4 px-6"
+                  columns={[
+                    { shape: 'badge', barWidth: 'w-20' },
+                    { shape: 'date', barWidth: 'w-20' },
+                    { shape: 'date', barWidth: 'w-20' },
+                    { shape: 'text', barWidth: 'w-28' },
+                    { shape: 'text', barWidth: 'w-32' },
+                    { shape: 'badge', align: 'center', barWidth: 'w-24' },
+                    { shape: 'actions', actionCount: 3 },
+                  ]}
+                />
               ) : specialCases.length === 0 ? (
                 <tr>
                   <td colSpan="7" className="py-12 text-center text-gray-400">
@@ -168,11 +177,6 @@ const SpecialCasesTab = ({ employee, onRefresh, showConfirm, closeConfirm }) => 
                 </tr>
               ) : (
                 specialCases.map((sc) => {
-                  const colors = CASE_TYPE_COLORS[sc.CaseType] || {
-                    bg: 'bg-emerald-50',
-                    border: 'border-emerald-200',
-                    text: 'text-emerald-800',
-                  };
                   const statusInfo = getSpecialCaseStatus(sc);
 
                   return (
@@ -201,39 +205,34 @@ const SpecialCasesTab = ({ employee, onRefresh, showConfirm, closeConfirm }) => 
                       <td className="py-4 px-6 text-center">
                         <SpecialCaseStatusBadge status={statusInfo} />
                       </td>
-                      <td className="py-4 px-6">
-                        <div className="flex items-center justify-center gap-1.5">
-                          {/* Reintegrate / End Case Action */}
-                          {statusInfo.isReintegratable && hasPermission('checkBoxEdit') && (
-                            <button
-                              onClick={() => handleReintegrateSpecialCase(sc)}
-                              className="text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50 p-2 rounded-lg transition-colors cursor-pointer"
-                              title="إنهاء الحالة (إعادة إدماج)"
-                            >
-                              <UserCheck size={16} />
-                            </button>
-                          )}
-
-                          {hasPermission('checkBoxEdit') && (
-                            <button
-                              onClick={() => handleEditSpecialCase(sc)}
-                              className="text-blue-500 hover:text-blue-700 hover:bg-blue-50 p-2 rounded-lg transition-colors cursor-pointer"
-                              title="تعديل"
-                            >
-                              <Edit3 size={16} />
-                            </button>
-                          )}
-
-                          {hasPermission('checkBoxDelete') && (
-                            <button
-                              onClick={() => handleDeleteSpecialCase(sc.Id)}
-                              className="text-red-500 hover:text-red-700 hover:bg-red-50 p-2 rounded-lg transition-colors cursor-pointer"
-                              title="حذف"
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          )}
-                        </div>
+                      <td className="py-4 px-6 w-[140px] text-center">
+                        <RowActions
+                          actions={[
+                            {
+                              key: 'reintegrate',
+                              label: 'إنهاء الحالة (إعادة إدماج)',
+                              icon: UserCheck,
+                              variant: 'primary',
+                              hidden: !(statusInfo.isReintegratable && hasPermission('checkBoxEdit')),
+                              onClick: () => handleReintegrateSpecialCase(sc),
+                            },
+                            {
+                              key: 'edit',
+                              label: 'تعديل الحالة الخاصة',
+                              icon: Pencil,
+                              hidden: !hasPermission('checkBoxEdit'),
+                              onClick: () => handleEditSpecialCase(sc),
+                            },
+                            {
+                              key: 'delete',
+                              label: 'حذف الحالة الخاصة',
+                              icon: Trash2,
+                              variant: 'danger',
+                              hidden: !hasPermission('checkBoxDelete'),
+                              onClick: () => handleDeleteSpecialCase(sc.Id),
+                            },
+                          ]}
+                        />
                       </td>
                     </tr>
                   );

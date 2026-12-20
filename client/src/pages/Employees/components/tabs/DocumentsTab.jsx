@@ -12,12 +12,13 @@ import {
   Trash2,
   Download,
   Loader2,
-  Edit3,
+  Pencil,
   Search,
   X,
   CheckSquare,
   Eye,
 } from 'lucide-react';
+import RowActions from '../../../../components/common/RowActions';
 
 const fetcher = async (url) => {
   const res = await apiClient.get(url);
@@ -462,10 +463,30 @@ const DocumentsTab = ({ employee, onRefresh, showConfirm, closeConfirm }) => {
           </div>
         </div>
 
-        {isFilesLoading ? (
-          <div className="text-center py-12 text-gray-400">
-            <Loader2 size={32} className="animate-spin mx-auto mb-2 text-emerald-500" />
-            جاري تحميل المستندات...
+        {isFilesLoading && files.length === 0 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" aria-busy="true">
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="animate-pulse border border-slate-200 rounded-md p-3 bg-white flex flex-col justify-between h-[112px]"
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="w-10 h-10 rounded-lg bg-slate-200/80 shrink-0" />
+                  <div className="flex-1 space-y-2">
+                    <div className="h-3.5 bg-slate-200/85 rounded w-3/4" />
+                    <div className="h-2.5 bg-slate-200/65 rounded w-1/2" />
+                  </div>
+                </div>
+                <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+                  <div className="h-3 w-20 bg-slate-200/75 rounded" />
+                  <div className="flex gap-1">
+                    <div className="w-8 h-8 rounded-lg bg-slate-200/75" />
+                    <div className="w-8 h-8 rounded-lg bg-slate-200/75" />
+                    <div className="w-8 h-8 rounded-lg bg-slate-200/75" />
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         ) : filteredFiles.length === 0 ? (
           <div className="text-center py-12 text-gray-400 bg-gray-50 rounded-xl border border-dashed border-gray-200">
@@ -511,44 +532,45 @@ const DocumentsTab = ({ employee, onRefresh, showConfirm, closeConfirm }) => {
                   )}
                 </div>
 
-                {/* Bottom Row (Date & Action buttons) */}
+                {/* Bottom Row (Date & Standardized RowActions: 3 Primary + ••• Overflow) */}
                 <div className="flex items-center justify-between mt-auto pt-3 border-t border-gray-200">
                   <DateText value={file.DocumentDate} className="text-xs font-mono text-gray-400" />
-                  <div className="flex items-center gap-1 flex-shrink-0">
-                    <button
-                      onClick={() => handleViewFile(file.Id)}
-                      disabled={viewingFileId === file.Id}
-                      className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors disabled:opacity-50 cursor-pointer"
-                      title="عرض"
-                    >
-                      {viewingFileId === file.Id ? <Loader2 size={16} className="animate-spin" /> : <Eye size={16} />}
-                    </button>
-                    <button
-                      onClick={() => handleDownloadFile(file.Id, file.FileName || file.DocumentName)}
-                      className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded transition-colors cursor-pointer"
-                      title="تحميل"
-                    >
-                      <Download size={16} />
-                    </button>
-                    {hasPermission('checkBoxEdit') && (
-                      <button
-                        onClick={() => handleEditFileClick(file)}
-                        className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors cursor-pointer"
-                        title="تعديل"
-                      >
-                        <Edit3 size={16} />
-                      </button>
-                    )}
-                    {hasPermission('checkBoxDelete') && (
-                      <button
-                        onClick={() => handleDeleteFile(file.Id)}
-                        className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors cursor-pointer"
-                        title="حذف"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    )}
-                  </div>
+                  <RowActions
+                    align="end"
+                    actions={[
+                      {
+                        key: 'view',
+                        label: 'عرض المستند',
+                        icon: Eye,
+                        loading: viewingFileId === file.Id,
+                        onClick: () => handleViewFile(file.Id),
+                      },
+                      {
+                        key: 'download',
+                        label: 'تحميل المستند',
+                        icon: Download,
+                        variant: 'primary',
+                        onClick: () =>
+                          handleDownloadFile(file.Id, file.FileName || file.DocumentName),
+                      },
+                      {
+                        key: 'edit',
+                        label: 'تعديل المستند',
+                        icon: Pencil,
+                        hidden: !hasPermission('checkBoxEdit'),
+                        onClick: () => handleEditFileClick(file),
+                      },
+                      {
+                        key: 'delete',
+                        label: 'حذف المستند',
+                        icon: Trash2,
+                        variant: 'danger',
+                        dividerBefore: true,
+                        hidden: !hasPermission('checkBoxDelete'),
+                        onClick: () => handleDeleteFile(file.Id),
+                      },
+                    ]}
+                  />
                 </div>
               </div>
             ))}

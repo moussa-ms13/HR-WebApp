@@ -4,12 +4,31 @@ import useSWR from 'swr';
 import { useAuth } from '../../context/AuthContext';
 import EmployeeService from '../../services/employeeService';
 import { getAllowedProvinces, getMofatishiyat, getMohafathat } from '../../utils/constants';
-import { Search, MoreVertical, Loader2, Users, ArrowUpDown, ChevronDown, ChevronRight, ChevronLeft, Download, RotateCcw } from 'lucide-react';
+import {
+  Search,
+  Users,
+  ArrowUpDown,
+  ChevronDown,
+  ChevronRight,
+  ChevronLeft,
+  Download,
+  RotateCcw,
+  Eye,
+  Pencil,
+  Printer,
+  FileText,
+  Trash2,
+} from 'lucide-react';
 import { useToast } from '../../components/ui/Toast';
 import ConfirmModal from '../../components/ui/ConfirmModal';
 import { refreshEmployees } from '../../utils/cacheManager';
 import { formatEmployeeName } from '../../utils/employeeUtils';
 import { StatutoryStatusBadge, ProfileCompletenessBadge } from '../../components/common/UnifiedBadge';
+import RowActions from '../../components/common/RowActions';
+import TableSkeletonRows, {
+  computeSkeletonRowCount,
+  TableRevalidatingBar,
+} from '../../components/common/TableSkeletonRows';
 
 const EmployeeModal = lazy(() => import('./EmployeeModal'));
 const WorkCertificateModal = lazy(() => import('../../components/OfficialDocuments/WorkCertificateModal'));
@@ -291,9 +310,6 @@ const EmployeesList = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState(null);
   const [officialDocState, setOfficialDocState] = useState({ type: null, employee: null });
-  
-  // Dropdown State
-  const [openDropdownId, setOpenDropdownId] = useState(null);
 
   const commitSearch = useCallback((value) => {
     updateQueryParams({ search: value.trim(), page: 1 });
@@ -342,17 +358,6 @@ const EmployeesList = () => {
       }
     });
   };
-
-  // Close dropdown when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (!e.target.closest('.action-dropdown-container')) {
-        setOpenDropdownId(null);
-      }
-    };
-    document.addEventListener('click', handleClickOutside);
-    return () => document.removeEventListener('click', handleClickOutside);
-  }, []);
 
   if (error && error.name !== 'CanceledError' && error.code !== 'ERR_CANCELED') {
     return (
@@ -477,28 +482,44 @@ const EmployeesList = () => {
 
 
       {/* DataGrid */}
-      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden flex-1 flex flex-col relative">
-        <div ref={tableScrollRef} className="overflow-auto flex-1 custom-scrollbar">
+      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden flex-1 min-h-0 flex flex-col relative">
+        <TableRevalidatingBar active={isRefreshing} />
+        <div ref={tableScrollRef} className="overflow-auto flex-1 min-h-0 custom-scrollbar">
           <table className="w-full text-right border-collapse">
             <thead className="sticky top-0 z-10 bg-white">
               <tr>
-                <HeaderCell label="الرقم الوظيفي" sortKey="Id" currentSort={sortBy} onSort={handleSort} />
+                <HeaderCell label="الرقم الوظيفي" sortKey="Id" currentSort={sortBy} onSort={handleSort} className="w-[120px]" />
                 <HeaderCell label="اللقب والاسم" sortKey="LastName" currentSort={sortBy} onSort={handleSort} />
                 <HeaderCell label="اللقب والاسم (FR)" sortKey="LastNameFr" currentSort={sortBy} onSort={handleSort} align="center" />
-                <HeaderCell label="الولاية" sortKey="Province" currentSort={sortBy} onSort={handleSort} />
-                <HeaderCell label="الحالة" sortKey="EmployeeStatus" currentSort={sortBy} onSort={handleSort} />
-                <HeaderCell label="الملف" sortKey="IsProfileComplete" currentSort={sortBy} onSort={handleSort} />
-                <th className="py-4 px-4 font-medium text-sm text-gray-500 whitespace-nowrap bg-white border-b border-gray-100 text-center select-none">الإجراء</th>
+                <HeaderCell label="الولاية" sortKey="Province" currentSort={sortBy} onSort={handleSort} className="w-[130px]" />
+                <HeaderCell label="الحالة" sortKey="EmployeeStatus" currentSort={sortBy} onSort={handleSort} className="w-[125px]" />
+                <HeaderCell label="الملف" sortKey="IsProfileComplete" currentSort={sortBy} onSort={handleSort} align="center" className="w-[125px]" />
+                <th className="py-4 px-4 font-medium text-sm text-gray-500 whitespace-nowrap w-[140px] bg-white border-b border-gray-100 text-center select-none">
+                  الإجراءات
+                </th>
               </tr>
             </thead>
-            <tbody className={`text-sm divide-y divide-gray-100 transition-opacity duration-75 ${isRefreshing ? 'opacity-80' : 'opacity-100'}`}>
+            <tbody
+              aria-busy={isInitialLoading || isRefreshing}
+              className="text-sm divide-y divide-gray-100"
+            >
               {isInitialLoading ? (
-                <tr>
-                  <td colSpan="7" className="py-12 text-center text-gray-400">
-                    <Loader2 size={32} className="animate-spin mx-auto mb-2 text-emerald-500" />
-                    جاري تحميل البيانات...
-                  </td>
-                </tr>
+                <TableSkeletonRows
+                  rowCount={computeSkeletonRowCount({
+                    page,
+                    pageSize: limit,
+                    total: meta.total,
+                  })}
+                  columns={[
+                    { shape: 'text', barWidth: 'w-12' },
+                    { shape: 'text', barWidth: 'w-40' },
+                    { shape: 'text', align: 'center', barWidth: 'w-36' },
+                    { shape: 'text', barWidth: 'w-20' },
+                    { shape: 'badge', barWidth: 'w-16' },
+                    { shape: 'badge', align: 'center', barWidth: 'w-16' },
+                    { shape: 'actions', actionCount: 3 },
+                  ]}
+                />
               ) : employees.length === 0 ? (
                 <tr>
                   <td colSpan="7" className="py-12 text-center text-gray-400">
@@ -542,78 +563,64 @@ const EmployeesList = () => {
                       <ProfileCompletenessBadge isComplete={emp.IsProfileComplete} />
                     </td>
 
-                    {/* Action */}
-                    <td className="py-3 px-4 text-center">
-                      <div className="relative inline-block text-right action-dropdown-container">
-                        <button 
-                          onClick={(e) => { e.stopPropagation(); setOpenDropdownId(openDropdownId === emp.Id ? null : emp.Id); }}
-                          className="p-1.5 text-gray-400 hover:text-emerald-600 border border-transparent hover:border-gray-200 rounded-lg transition-all"
-                        >
-                          <MoreVertical size={18} />
-                        </button>
-                        
-                        {openDropdownId === emp.Id && (
-                          <div className="absolute left-0 mt-2 w-52 rounded-xl shadow-lg bg-white ring-1 ring-black ring-opacity-5 z-50">
-                            <div className="py-1" role="menu">
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  saveScrollBeforeProfile(emp.Id);
-                                  setOpenDropdownId(null);
-                                  navigate(`/employees/${emp.Id}`, { state: { from: location.pathname + location.search } });
-                                }}
-                                className="w-full text-right px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2 cursor-pointer"
-                              >
-                                عرض الملف الشخصي
-                              </button>
-                              {hasPermission('checkBoxEdit') && (
-                                <button
-                                  onClick={(e) => { e.stopPropagation(); setSelectedEmployee(emp); setIsModalOpen(true); setOpenDropdownId(null); }}
-                                  className="w-full text-right px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2 cursor-pointer"
-                                >
-                                  تعديل
-                                </button>
-                              )}
-
-                              <div className="my-1 border-t border-slate-100" />
-
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setOfficialDocState({ type: 'work-certificate', employee: emp });
-                                  setOpenDropdownId(null);
-                                }}
-                                className="w-full text-right px-4 py-2 text-sm text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 flex items-center gap-2 cursor-pointer"
-                              >
-                                شهادة عمل
-                              </button>
-
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setOfficialDocState({ type: 'work-declaration', employee: emp });
-                                  setOpenDropdownId(null);
-                                }}
-                                className="w-full text-right px-4 py-2 text-sm text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 flex items-center gap-2 cursor-pointer"
-                              >
-                                إقرار بالعمل
-                              </button>
-
-                              {hasPermission('checkBoxDelete') && (
-                                <>
-                                  <div className="my-1 border-t border-slate-100" />
-                                  <button
-                                    onClick={(e) => { e.stopPropagation(); handleDelete(emp); setOpenDropdownId(null); }}
-                                    className="w-full text-right px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2 cursor-pointer"
-                                  >
-                                    حذف
-                                  </button>
-                                </>
-                              )}
-                            </div>
-                          </div>
-                        )}
-                      </div>
+                    {/* Standardized Actions (3 Inline Icons + ••• Overflow Portal Menu) */}
+                    <td className="py-3 px-4 text-center w-[140px]">
+                      <RowActions
+                        actions={[
+                          {
+                            key: 'view',
+                            label: 'عرض الملف الشخصي',
+                            icon: Eye,
+                            onClick: () => {
+                              saveScrollBeforeProfile(emp.Id);
+                              navigate(`/employees/${emp.Id}`, {
+                                state: { from: location.pathname + location.search },
+                              });
+                            },
+                          },
+                          {
+                            key: 'work-certificate',
+                            label: 'إصدار شهادة عمل',
+                            icon: Printer,
+                            variant: 'print',
+                            onClick: () =>
+                              setOfficialDocState({
+                                type: 'work-certificate',
+                                employee: emp,
+                              }),
+                          },
+                          {
+                            key: 'edit',
+                            label: 'تعديل بيانات الموظف',
+                            icon: Pencil,
+                            hidden: !hasPermission('checkBoxEdit'),
+                            onClick: () => {
+                              setSelectedEmployee(emp);
+                              setIsModalOpen(true);
+                            },
+                          },
+                          {
+                            key: 'work-declaration',
+                            label: 'إصدار إقرار بالعمل',
+                            icon: FileText,
+                            variant: 'print',
+                            onClick: () =>
+                              setOfficialDocState({
+                                type: 'work-declaration',
+                                employee: emp,
+                              }),
+                          },
+                          {
+                            key: 'delete',
+                            label: 'حذف الموظف',
+                            icon: Trash2,
+                            variant: 'danger',
+                            dividerBefore: true,
+                            hidden: !hasPermission('checkBoxDelete'),
+                            onClick: () => handleDelete(emp),
+                          },
+                        ]}
+                      />
                     </td>
                   </tr>
                 ))
@@ -622,14 +629,18 @@ const EmployeesList = () => {
           </table>
         </div>
 
-        {/* Pagination Footer */}
-        <div className="bg-white px-6 py-4 border-t border-gray-100 flex items-center justify-between">
+        {/* Stationary Pagination Footer */}
+        <div
+          className={`bg-white px-6 py-4 border-t border-gray-100 flex items-center justify-between transition-opacity ${
+            isInitialLoading ? 'opacity-60 pointer-events-none' : ''
+          }`}
+        >
           {/* RTL order: السابق (right) → page (middle) → التالي (left) */}
           <div className="flex gap-2">
             <button
               id="employees-prev-page"
               onClick={() => updateQueryParams({ page: Math.max(1, page - 1) })}
-              disabled={page === 1}
+              disabled={isInitialLoading || page === 1}
               className="flex items-center gap-1 px-4 py-1.5 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
             >
               <ChevronRight size={15} />
@@ -641,7 +652,7 @@ const EmployeesList = () => {
             <button
               id="employees-next-page"
               onClick={() => updateQueryParams({ page: Math.min(meta.totalPages, page + 1) })}
-              disabled={page === meta.totalPages || meta.totalPages === 0}
+              disabled={isInitialLoading || page === meta.totalPages || meta.totalPages === 0}
               className="flex items-center gap-1 px-4 py-1.5 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
             >
               التالي
@@ -657,8 +668,9 @@ const EmployeesList = () => {
             أظهر
             <select 
               value={limit}
+              disabled={isInitialLoading}
               onChange={(e) => updateQueryParams({ limit: Number(e.target.value), page: 1 })}
-              className="border border-gray-200 rounded-lg px-2 py-1 outline-none bg-white text-slate-800"
+              className="border border-gray-200 rounded-lg px-2 py-1 outline-none bg-white text-slate-800 disabled:opacity-60"
             >
               <option value={25}>25</option>
               <option value={50}>50</option>

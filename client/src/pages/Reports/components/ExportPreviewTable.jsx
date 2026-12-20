@@ -1,5 +1,9 @@
 import React from 'react';
 import { Search, RefreshCw, Loader2 } from 'lucide-react';
+import TableSkeletonRows, {
+  computeSkeletonRowCount,
+  TableRevalidatingBar,
+} from '../../../components/common/TableSkeletonRows';
 
 export default function ExportPreviewTable({
   totalCount,
@@ -8,8 +12,21 @@ export default function ExportPreviewTable({
   activeTableColumns,
   previewRows,
 }) {
+  const hasRows = Array.isArray(previewRows) && previewRows.length > 0;
+  const showSkeleton = isPreviewLoading && !hasRows;
+  const isRevalidating = isPreviewLoading && hasRows;
+
+  const skeletonCount = computeSkeletonRowCount({
+    page: 1,
+    pageSize: 15,
+    total: Number(totalCount) || null,
+    previousCount: hasRows ? previewRows.length : 0,
+  });
+
   return (
-    <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden flex-1 flex flex-col">
+    <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden flex-1 flex flex-col relative">
+      <TableRevalidatingBar active={isRevalidating} />
+
       {/* Header Bar */}
       <div className="p-3.5 bg-slate-50/80 border-b border-slate-200 flex items-center justify-between">
         <div className="flex items-center gap-2">
@@ -35,7 +52,7 @@ export default function ExportPreviewTable({
       </div>
 
       {/* Table with Native Styling (Slate Header) */}
-      <div className="overflow-x-auto flex-1 max-h-[560px] custom-scrollbar">
+      <div className="overflow-auto flex-1 h-[520px] max-h-[560px] custom-scrollbar">
         <table className="w-full text-right border-collapse">
           <thead className="sticky top-0 z-10 bg-slate-50/90 border-b border-slate-200">
             <tr>
@@ -50,17 +67,20 @@ export default function ExportPreviewTable({
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 bg-white text-xs">
-            {isPreviewLoading ? (
-              Array.from({ length: 6 }).map((_, rIdx) => (
-                <tr key={`skel-${rIdx}`} className="animate-pulse">
-                  {activeTableColumns.map((col, cIdx) => (
-                    <td key={`skel-td-${cIdx}`} className="py-3 px-3.5">
-                      <div className="h-3.5 bg-slate-200/70 rounded-sm w-3/4" />
-                    </td>
-                  ))}
-                </tr>
-              ))
+          <tbody
+            aria-busy={isPreviewLoading}
+            className="divide-y divide-slate-100 bg-white text-xs"
+          >
+            {showSkeleton ? (
+              <TableSkeletonRows
+                rowCount={skeletonCount}
+                cellPaddingClass="py-2.5 px-3.5"
+                columns={activeTableColumns.map((col) => ({
+                  shape: col.key === 'index' ? 'text' : 'text',
+                  align: col.align || 'right',
+                  barWidth: col.key === 'index' ? 'w-6' : 'w-3/4',
+                }))}
+              />
             ) : previewRows.length === 0 ? (
               <tr>
                 <td
@@ -93,11 +113,13 @@ export default function ExportPreviewTable({
                         } ${isFr ? 'font-sans text-[11px] text-slate-600' : ''}`}
                         style={{ textAlign: col.align || 'right' }}
                       >
-                        {val !== undefined && val !== null && val !== '' ? (
-                          String(val)
-                        ) : (
-                          <span className="text-slate-300">—</span>
-                        )}
+                        <div className="h-5 flex items-center">
+                          {val !== undefined && val !== null && val !== '' ? (
+                            String(val)
+                          ) : (
+                            <span className="text-slate-300">—</span>
+                          )}
+                        </div>
                       </td>
                     );
                   })}
@@ -108,8 +130,12 @@ export default function ExportPreviewTable({
         </table>
       </div>
 
-      {/* Standard Native Footer */}
-      <div className="p-3 bg-slate-50/60 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
+      {/* Stationary Native Footer */}
+      <div
+        className={`p-3 bg-slate-50/60 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500 transition-opacity ${
+          showSkeleton ? 'opacity-60' : ''
+        }`}
+      >
         <span>إجمالي السجلات: {totalCount}</span>
         <span>عرض {previewRows.length} سجل في المعاينة الحية</span>
       </div>

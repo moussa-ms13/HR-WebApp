@@ -10,6 +10,8 @@ import { useAuth } from '../../../../context/AuthContext';
 import { useToast } from '../../../../components/ui/Toast';
 import { refreshLeaves, refreshEmployees } from '../../../../utils/cacheManager';
 import { LeaveStatusBadge } from '../../../../components/common/UnifiedBadge';
+import RowActions from '../../../../components/common/RowActions';
+import TableSkeletonRows from '../../../../components/common/TableSkeletonRows';
 
 const fetcher = async (url) => {
   const res = await apiClient.get(url);
@@ -272,17 +274,23 @@ const LeavesTab = ({ employee, onRefresh }) => {
                 <th className="py-4 px-6 font-medium">تاريخ الاستئناف</th>
                 <th className="py-4 px-6 font-medium">المدة (أيام)</th>
                 <th className="py-4 px-6 font-medium">الحالة</th>
-                <th className="py-4 px-6 font-medium text-center">الإجراءات</th>
+                <th className="py-4 px-6 font-medium w-[140px] text-center">الإجراءات</th>
               </tr>
             </thead>
-            <tbody className="text-sm text-slate-700 divide-y divide-gray-100">
-              {isLeavesLoading ? (
-                <tr>
-                  <td colSpan="6" className="py-12 text-center text-gray-400">
-                    <Loader2 size={32} className="animate-spin mx-auto mb-2 text-emerald-500" />
-                    جاري تحميل البيانات...
-                  </td>
-                </tr>
+            <tbody aria-busy={isLeavesLoading} className="text-sm text-slate-700 divide-y divide-gray-100">
+              {isLeavesLoading && leaves.length === 0 ? (
+                <TableSkeletonRows
+                  rowCount={4}
+                  cellPaddingClass="py-4 px-6"
+                  columns={[
+                    { shape: 'text', barWidth: 'w-32' },
+                    { shape: 'date', barWidth: 'w-20' },
+                    { shape: 'date', barWidth: 'w-20' },
+                    { shape: 'text', barWidth: 'w-10' },
+                    { shape: 'badge', barWidth: 'w-24' },
+                    { shape: 'actions', actionCount: 2 },
+                  ]}
+                />
               ) : leaves.length === 0 ? (
                 <tr>
                   <td colSpan="6" className="py-12 text-center text-gray-400">
@@ -291,79 +299,86 @@ const LeavesTab = ({ employee, onRefresh }) => {
                   </td>
                 </tr>
               ) : (
-                leaves.map((leave) => (
-                  <tr key={leave.Id} className="hover:bg-gray-50 transition-colors">
-                    <td className="py-4 px-6 font-bold text-slate-800">
-                      {leave.StateTypeOrReason === 'عطلة استثنائية' && leave.ExceptionalReason
-                        ? `عطلة استثنائية (${leave.ExceptionalReason})`
-                        : leave.StateTypeOrReason}
-                    </td>
-                    <td className="py-4 px-6 text-gray-600"><DateText value={leave.StartDate} /></td>
-                    <td className="py-4 px-6 text-gray-600">
-                      {leave.CustomEndText && !leave.IsResumed ? (
-                        <span
-                          className="inline-block max-w-[200px] truncate font-sans text-xs font-medium text-slate-700"
-                          title={leave.CustomEndText}
-                        >
-                          {leave.CustomEndText}
-                        </span>
-                      ) : (
-                        <DateText value={leave.EndDate} />
-                      )}
-                    </td>
-                    <td className="py-4 px-6 font-medium text-slate-700">
-                      {leave.CustomEndText && (!leave.DaysCount || Number(leave.DaysCount) === 0) ? (
-                        <span className="text-xs font-semibold text-amber-700">غير محددة</span>
-                      ) : (
-                        leave.DaysCount
-                      )}
-                    </td>
-                    <td className="py-4 px-6"><LeaveStatusBadge status={getLeaveRowStatus(leave)} /></td>
-                    <td className="py-4 px-6 text-center">
-                      <div className="inline-flex items-center justify-center gap-2">
-                        {(hasPermission('checkBoxAdd') || hasPermission('checkBoxEdit')) && !leave.IsResumed && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedLeaveForModal({
-                                ...leave,
-                                EmployeesId: leave.EmployeesId || id,
-                                Employee: leave.Employee || employee,
-                                _openResumption: true,
-                              });
-                              setIsStateModalOpen(true);
-                            }}
-                            className="px-2.5 py-1.5 rounded-lg text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition-colors cursor-pointer inline-flex items-center gap-1.5 text-xs font-bold"
-                            title="إدراج استئناف العمل"
+                leaves.map((leave) => {
+                  const canResume =
+                    (hasPermission('checkBoxAdd') || hasPermission('checkBoxEdit')) &&
+                    !leave.IsResumed;
+                  const canPrintCert =
+                    hasPermission('checkBoxPrint') &&
+                    (leave.StateTypeOrReason === 'عطلة سنوية' ||
+                      leave.StateTypeOrReason === 'عطلة استثنائية' ||
+                      leave.StateTypeOrReason === 'عطلة مرضية' ||
+                      leave.StateTypeOrReason === 'عطلة أمومة');
+                  const printLabel =
+                    leave.StateTypeOrReason === 'عطلة مرضية' ||
+                    leave.StateTypeOrReason === 'عطلة أمومة'
+                      ? 'طباعة المقرر'
+                      : leave.StateTypeOrReason === 'عطلة استثنائية'
+                      ? 'طباعة سند العطلة الاستثنائية'
+                      : 'طباعة سند العطلة السنوية';
+
+                  return (
+                    <tr key={leave.Id} className="hover:bg-gray-50 transition-colors">
+                      <td className="py-4 px-6 font-bold text-slate-800">
+                        {leave.StateTypeOrReason === 'عطلة استثنائية' && leave.ExceptionalReason
+                          ? `عطلة استثنائية (${leave.ExceptionalReason})`
+                          : leave.StateTypeOrReason}
+                      </td>
+                      <td className="py-4 px-6 text-gray-600"><DateText value={leave.StartDate} /></td>
+                      <td className="py-4 px-6 text-gray-600">
+                        {leave.CustomEndText && !leave.IsResumed ? (
+                          <span
+                            className="inline-block max-w-[200px] truncate font-sans text-xs font-medium text-slate-700"
+                            title={leave.CustomEndText}
                           >
-                            <UserCheck size={13} className="text-emerald-600" />
-                            <span>إدراج استئناف</span>
-                          </button>
+                            {leave.CustomEndText}
+                          </span>
+                        ) : (
+                          <DateText value={leave.EndDate} />
                         )}
-                        {hasPermission('checkBoxPrint') && (leave.StateTypeOrReason === 'عطلة سنوية' || leave.StateTypeOrReason === 'عطلة استثنائية' || leave.StateTypeOrReason === 'عطلة مرضية' || leave.StateTypeOrReason === 'عطلة أمومة') && (
-                          <button
-                            type="button"
-                            onClick={() => handlePrintCertificate(leave)}
-                            disabled={printingLeaveId === leave.Id}
-                            className="px-2.5 py-1.5 rounded-lg text-slate-600 hover:text-emerald-700 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 transition-colors cursor-pointer inline-flex items-center gap-1.5 text-xs font-bold"
-                            title={leave.StateTypeOrReason === 'عطلة مرضية' || leave.StateTypeOrReason === 'عطلة أمومة' ? 'طباعة المقرر' : (leave.StateTypeOrReason === 'عطلة استثنائية' ? 'طباعة سند العطلة الاستثنائية' : 'طباعة سند العطلة السنوية')}
-                          >
-                            {printingLeaveId === leave.Id ? (
-                              <Loader2 size={13} className="animate-spin text-emerald-600" />
-                            ) : (
-                              <Printer size={13} />
-                            )}
-                            <span>{leave.StateTypeOrReason === 'عطلة مرضية' || leave.StateTypeOrReason === 'عطلة أمومة' ? 'طباعة المقرر' : 'طباعة السند'}</span>
-                          </button>
+                      </td>
+                      <td className="py-4 px-6 font-medium text-slate-700">
+                        {leave.CustomEndText && (!leave.DaysCount || Number(leave.DaysCount) === 0) ? (
+                          <span className="text-xs font-semibold text-amber-700">غير محددة</span>
+                        ) : (
+                          leave.DaysCount
                         )}
-                        {!((hasPermission('checkBoxAdd') || hasPermission('checkBoxEdit')) && !leave.IsResumed) &&
-                          !(hasPermission('checkBoxPrint') && (leave.StateTypeOrReason === 'عطلة سنوية' || leave.StateTypeOrReason === 'عطلة استثنائية' || leave.StateTypeOrReason === 'عطلة مرضية' || leave.StateTypeOrReason === 'عطلة أمومة')) && (
-                            <span className="text-slate-300 text-xs">-</span>
-                          )}
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                      </td>
+                      <td className="py-4 px-6"><LeaveStatusBadge status={getLeaveRowStatus(leave)} /></td>
+                      <td className="py-4 px-6 text-center w-[140px]">
+                        <RowActions
+                          actions={[
+                            {
+                              key: 'print',
+                              label: printLabel,
+                              icon: Printer,
+                              variant: 'print',
+                              loading: printingLeaveId === leave.Id,
+                              hidden: !canPrintCert,
+                              onClick: () => handlePrintCertificate(leave),
+                            },
+                            {
+                              key: 'resume',
+                              label: 'إدراج استئناف العمل',
+                              icon: UserCheck,
+                              variant: 'primary',
+                              hidden: !canResume,
+                              onClick: () => {
+                                setSelectedLeaveForModal({
+                                  ...leave,
+                                  EmployeesId: leave.EmployeesId || id,
+                                  Employee: leave.Employee || employee,
+                                  _openResumption: true,
+                                });
+                                setIsStateModalOpen(true);
+                              },
+                            },
+                          ]}
+                        />
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>

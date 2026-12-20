@@ -20,13 +20,16 @@ import {
   getSpecialCaseStatus,
 } from '../../utils/specialCasesConstants';
 import { SpecialCaseStatusBadge } from '../../components/common/UnifiedBadge';
+import RowActions from '../../components/common/RowActions';
+import TableSkeletonRows, {
+  computeSkeletonRowCount,
+  TableRevalidatingBar,
+} from '../../components/common/TableSkeletonRows';
 import {
   ArrowRightLeft,
   ArrowUpDown,
-  MoreVertical,
-  Loader2,
   Trash2,
-  Edit2,
+  Pencil,
   UserCheck,
   ChevronRight,
   ChevronLeft,
@@ -117,7 +120,7 @@ export default function SpecialCasesList() {
     }
   }, []);
 
-  const { data, isLoading, mutate } = useSWR(
+  const { data, isLoading, isValidating, mutate } = useSWR(
     ['/api/special-cases', page, limit, search, directorateFilter, provinceFilter, effectiveStatusFilter, caseTypeFilter, yearFilter, sortBy, sortOrder],
     fetchCases,
     { revalidateOnFocus: false, keepPreviousData: true }
@@ -126,6 +129,7 @@ export default function SpecialCasesList() {
   const specialCases = Array.isArray(data) ? data : (data?.data || data?.records || []);
   const meta = data?.meta || { total: 0, totalPages: 0, page: 1, counts: {}, years: [] };
   const showLoading = isLoading && !data;
+  const isRefreshing = Boolean(data) && isValidating;
 
   // "عرض السجلات" dropdown options with live counts
   const viewOptions = useMemo(() => RECORD_VIEW_OPTIONS.map((opt) => {
@@ -150,7 +154,6 @@ export default function SpecialCasesList() {
   // Modal States
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedCase, setSelectedCase] = useState(null);
-  const [menuOpenId, setMenuOpenId] = useState(null);
 
   // Reintegrate Modal State
   const [reintegrateCase, setReintegrateCase] = useState(null);
@@ -170,19 +173,16 @@ export default function SpecialCasesList() {
   };
 
   const handleEdit = (c) => {
-    setMenuOpenId(null);
     setSelectedCase(c);
     setIsModalOpen(true);
   };
 
   const handleReintegrateClick = (c) => {
-    setMenuOpenId(null);
     setReintegrateCase(c);
     setIsReintegrateOpen(true);
   };
 
   const handleDeleteClick = (c) => {
-    setMenuOpenId(null);
     setConfirmState({
       open: true,
       caseId: c.Id,
@@ -281,30 +281,44 @@ export default function SpecialCasesList() {
         searchPlaceholder="البحث باسم الموظف أو نوع الحالة..."
       />
 
-      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden flex-1 flex flex-col">
-        <div className="overflow-x-auto flex-1 custom-scrollbar">
+      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden flex-1 min-h-0 flex flex-col relative">
+        <TableRevalidatingBar active={isRefreshing} />
+        <div className="overflow-auto flex-1 min-h-0 custom-scrollbar">
           <table className="w-full text-right border-collapse">
             <thead className="sticky top-0 z-10 bg-white">
               <tr>
                 <HeaderCell label="الموظف" sortKey="Employee" currentSort={sortBy} onSort={handleSort} />
-                <HeaderCell label="نوع الحالة" sortKey="CaseType" currentSort={sortBy} onSort={handleSort} />
+                <HeaderCell label="نوع الحالة" sortKey="CaseType" currentSort={sortBy} onSort={handleSort} className="w-[150px]" />
                 <HeaderCell label="الوجهة / المقر الجديد" sortKey="Destination" currentSort={sortBy} onSort={handleSort} />
                 <HeaderCell label="رقم وتاريخ المقرر" sortKey="ReferenceDoc" currentSort={sortBy} onSort={handleSort} />
-                <HeaderCell label="تاريخ السريان" sortKey="StartDate" currentSort={sortBy} onSort={handleSort} />
-                <HeaderCell label="الحالة الإدارية" sortKey="Status" currentSort={sortBy} onSort={handleSort} align="center" />
-                <th className="py-4 px-4 font-medium text-sm text-gray-500 whitespace-nowrap bg-white border-b border-gray-100 text-center select-none">
+                <HeaderCell label="تاريخ السريان" sortKey="StartDate" currentSort={sortBy} onSort={handleSort} className="w-[145px]" />
+                <HeaderCell label="الحالة الإدارية" sortKey="Status" currentSort={sortBy} onSort={handleSort} align="center" className="w-[150px]" />
+                <th className="py-4 px-4 font-medium text-sm text-gray-500 whitespace-nowrap w-[140px] bg-white border-b border-gray-100 text-center select-none">
                   الإجراءات
                 </th>
               </tr>
             </thead>
-            <tbody className="text-sm divide-y divide-gray-100">
+            <tbody
+              aria-busy={showLoading || isRefreshing}
+              className="text-sm divide-y divide-gray-100"
+            >
               {showLoading ? (
-                <tr>
-                  <td colSpan="7" className="py-12 text-center text-gray-400">
-                    <Loader2 size={32} className="animate-spin mx-auto mb-2 text-emerald-500" />
-                    جاري تحميل البيانات...
-                  </td>
-                </tr>
+                <TableSkeletonRows
+                  rowCount={computeSkeletonRowCount({
+                    page,
+                    pageSize: limit,
+                    total: meta.total,
+                  })}
+                  columns={[
+                    { shape: 'two-line', barWidth: 'w-36', subBarWidth: 'w-20' },
+                    { shape: 'text', barWidth: 'w-24' },
+                    { shape: 'text', barWidth: 'w-32' },
+                    { shape: 'text', barWidth: 'w-36' },
+                    { shape: 'two-line', barWidth: 'w-24', subBarWidth: 'w-16' },
+                    { shape: 'badge', align: 'center', barWidth: 'w-24' },
+                    { shape: 'actions', actionCount: 3 },
+                  ]}
+                />
               ) : specialCases.length === 0 ? (
                 <tr>
                   <td colSpan="7" className="py-12 text-center text-gray-400">
@@ -316,21 +330,25 @@ export default function SpecialCasesList() {
                 specialCases.map((c) => {
                   const statusInfo = getSpecialCaseStatus(c);
                   const empId = c.EmployeesId || c.EmployeeId;
+                  const canMutate = hasPermission('checkBoxAdd') || hasPermission('checkBoxEdit');
+
                   return (
                     <tr key={c.Id} className={`${getRowBgStyles(statusInfo.key)} transition-colors group`}>
                       <td className="py-3 px-4 font-bold text-slate-800">
-                        <Link
-                          to={`/employees/${empId}`}
-                          state={{ from: location.pathname + location.search }}
-                          className="hover:text-emerald-700 transition-colors"
-                        >
-                          {formatEmployeeName(c.Employee, 'غير محدد')}
-                        </Link>
-                        {c.Employee?.Province && (
-                          <div className="text-xs text-gray-400 font-normal mt-0.5">
-                            ولاية {c.Employee.Province}
-                          </div>
-                        )}
+                        <div className="min-h-[38px] flex flex-col justify-center">
+                          <Link
+                            to={`/employees/${empId}`}
+                            state={{ from: location.pathname + location.search }}
+                            className="hover:text-emerald-700 transition-colors"
+                          >
+                            {formatEmployeeName(c.Employee, 'غير محدد')}
+                          </Link>
+                          {c.Employee?.Province && (
+                            <div className="text-xs text-gray-400 font-normal mt-0.5">
+                              ولاية {c.Employee.Province}
+                            </div>
+                          )}
+                        </div>
                       </td>
 
                       <td className="py-3 px-4 text-gray-700 font-medium max-w-[150px] truncate" title={c?.CaseType}>
@@ -346,82 +364,56 @@ export default function SpecialCasesList() {
                       </td>
 
                       <td className="py-3 px-4 font-mono text-gray-600">
-                        <DateText value={c?.StartDate} />
-                        {statusInfo.key === 'permanent_exit' ? (
-                          <span className="text-xs text-blue-600 block font-sans font-medium">
-                            قرار نهائي
-                          </span>
-                        ) : c?.EndDate ? (
-                          <span className="text-xs text-gray-400 block font-sans">
-                            إلى <DateText value={c?.EndDate} />
-                          </span>
-                        ) : (
-                          <span className="text-xs text-emerald-600 block font-sans font-medium">
-                            مستمرة
-                          </span>
-                        )}
+                        <div className="min-h-[38px] flex flex-col justify-center">
+                          <DateText value={c?.StartDate} />
+                          {statusInfo.key === 'permanent_exit' ? (
+                            <span className="text-xs text-blue-600 block font-sans font-medium">
+                              قرار نهائي
+                            </span>
+                          ) : c?.EndDate ? (
+                            <span className="text-xs text-gray-400 block font-sans">
+                              إلى <DateText value={c?.EndDate} />
+                            </span>
+                          ) : (
+                            <span className="text-xs text-emerald-600 block font-sans font-medium">
+                              مستمرة
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       <td className="py-3 px-4 text-center">
                         <SpecialCaseStatusBadge status={statusInfo} />
                       </td>
 
-                      <td className="py-3 px-4 text-center">
-                        <div className="relative inline-block text-right">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setMenuOpenId(menuOpenId === c.Id ? null : c.Id);
-                            }}
-                            className="p-1.5 text-gray-400 hover:text-emerald-600 border border-transparent hover:border-gray-200 rounded-lg transition-all cursor-pointer"
-                          >
-                            <MoreVertical size={18} />
-                          </button>
-
-                          {menuOpenId === c.Id && (
-                            <div className="absolute left-0 mt-2 w-48 rounded-xl shadow-lg bg-white ring-1 ring-black/5 z-50 py-1 font-sans">
-                              {/* Reintegrate / End Case Action for Active Temporary Cases */}
-                              {statusInfo.isReintegratable && (hasPermission('checkBoxAdd') || hasPermission('checkBoxEdit')) && (
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleReintegrateClick(c);
-                                  }}
-                                  className="w-full text-right px-4 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer transition-colors"
-                                >
-                                  <UserCheck size={15} className="text-emerald-600" />
-                                  إنهاء الحالة (إعادة إدماج)
-                                </button>
-                              )}
-
-                              {(hasPermission('checkBoxAdd') || hasPermission('checkBoxEdit')) && (
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleEdit(c);
-                                  }}
-                                  className="w-full text-right px-4 py-2 text-xs text-gray-700 hover:bg-gray-50 flex items-center gap-2 cursor-pointer transition-colors"
-                                >
-                                  <Edit2 size={14} className="text-gray-400" />
-                                  تعديل الحالة الخاصة
-                                </button>
-                              )}
-
-                              {hasPermission('checkBoxDelete') && (
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleDeleteClick(c);
-                                  }}
-                                  className="w-full text-right px-4 py-2 text-xs text-red-600 hover:bg-red-50 flex items-center gap-2 cursor-pointer transition-colors border-t border-gray-100"
-                                >
-                                  <Trash2 size={14} className="text-red-500" />
-                                  حذف
-                                </button>
-                              )}
-                            </div>
-                          )}
-                        </div>
+                      <td className="py-3 px-4 text-center w-[140px]">
+                        <RowActions
+                          actions={[
+                            {
+                              key: 'reintegrate',
+                              label: 'إنهاء الحالة (إعادة إدماج)',
+                              icon: UserCheck,
+                              variant: 'primary',
+                              hidden: !(statusInfo.isReintegratable && canMutate),
+                              onClick: () => handleReintegrateClick(c),
+                            },
+                            {
+                              key: 'edit',
+                              label: 'تعديل الحالة الخاصة',
+                              icon: Pencil,
+                              hidden: !canMutate,
+                              onClick: () => handleEdit(c),
+                            },
+                            {
+                              key: 'delete',
+                              label: 'حذف الحالة الخاصة',
+                              icon: Trash2,
+                              variant: 'danger',
+                              hidden: !hasPermission('checkBoxDelete'),
+                              onClick: () => handleDeleteClick(c),
+                            },
+                          ]}
+                        />
                       </td>
                     </tr>
                   );
@@ -431,25 +423,29 @@ export default function SpecialCasesList() {
           </table>
         </div>
 
-        <div className="bg-white px-6 py-4 border-t border-gray-100 flex items-center justify-between">
+        <div
+          className={`bg-white px-6 py-4 border-t border-gray-100 flex items-center justify-between transition-opacity ${
+            showLoading ? 'opacity-60 pointer-events-none' : ''
+          }`}
+        >
           {/* RTL order: السابق (right) → page (middle) → التالي (left) */}
           <div className="flex gap-2">
             <button
               id="special-cases-prev-page"
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={page === 1}
+              disabled={showLoading || page === 1}
               className="flex items-center gap-1 px-4 py-1.5 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors cursor-pointer"
             >
               <ChevronRight size={15} />
               السابق
             </button>
             <button className="px-4 py-1.5 bg-emerald-500 text-white rounded-lg text-sm font-medium shadow-sm">
-              {meta.page}
+              {meta.page || page}
             </button>
             <button
               id="special-cases-next-page"
               onClick={() => setPage((p) => Math.min(meta.totalPages, p + 1))}
-              disabled={page === meta.totalPages || meta.totalPages === 0}
+              disabled={showLoading || page === meta.totalPages || meta.totalPages === 0}
               className="flex items-center gap-1 px-4 py-1.5 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors cursor-pointer"
             >
               التالي
@@ -465,11 +461,12 @@ export default function SpecialCasesList() {
             أظهر
             <select
               value={limit}
+              disabled={showLoading}
               onChange={(e) => {
                 setLimit(Number(e.target.value));
                 setPage(1);
               }}
-              className="border border-gray-200 rounded-lg px-2 py-1 outline-none bg-white text-slate-800 cursor-pointer"
+              className="border border-gray-200 rounded-lg px-2 py-1 outline-none bg-white text-slate-800 cursor-pointer disabled:opacity-60"
             >
               <option value={25}>25</option>
               <option value={50}>50</option>

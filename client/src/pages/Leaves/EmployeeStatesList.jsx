@@ -9,20 +9,23 @@ import ConfirmModal from '../../components/ui/ConfirmModal';
 import { useToast } from '../../components/ui/Toast';
 import { refreshLeaves } from '../../utils/cacheManager';
 import {
-  MoreVertical,
   CalendarOff,
   ArrowUpDown,
-  Loader2,
   Trash2,
   Printer,
   ChevronRight,
   ChevronLeft,
   UserCheck,
-  Edit2,
+  Pencil,
 } from 'lucide-react';
 import { DateText } from '../../utils/formatDate';
 import { formatEmployeeName } from '../../utils/employeeUtils';
 import { LeaveStatusBadge } from '../../components/common/UnifiedBadge';
+import RowActions from '../../components/common/RowActions';
+import TableSkeletonRows, {
+  computeSkeletonRowCount,
+  TableRevalidatingBar,
+} from '../../components/common/TableSkeletonRows';
 
 const EmployeeStateModal = lazy(() => import('./EmployeeStateModal'));
 const UnifiedEntryModal = lazy(() => import('./UnifiedEntryModal'));
@@ -129,7 +132,7 @@ const EmployeeStatesList = () => {
     }
   }, []);
 
-  const { data, isLoading, mutate } = useSWR(
+  const { data, isLoading, isValidating, mutate } = useSWR(
     ['/api/employee-states', page, limit, '', search, directorateFilter, provinceFilter, sortBy, sortOrder, effectiveStatusFilter, stateTypeFilter, yearFilter],
     fetchStates,
     { revalidateOnFocus: false, keepPreviousData: true }
@@ -138,6 +141,7 @@ const EmployeeStatesList = () => {
   const states = Array.isArray(data) ? data : (data?.records || data?.data || []);
   const meta = data?.meta || { total: 0, totalPages: 0, page: 1, counts: {}, years: [] };
   const showLoading = isLoading && !data;
+  const isRefreshing = Boolean(data) && isValidating;
 
   // "عرض السجلات" dropdown options with live counts
   const viewOptions = useMemo(() => RECORD_VIEW_OPTIONS.map((opt) => {
@@ -162,13 +166,11 @@ const EmployeeStatesList = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isUnifiedModalOpen, setIsUnifiedModalOpen] = useState(false);
   const [selectedState, setSelectedState] = useState(null);
-  const [menuOpenId, setMenuOpenId] = useState(null);
 
   // Delete confirm state
   const [confirmState, setConfirmState] = useState({ open: false, stateId: null, stateName: '', employeeId: null });
 
   const handleDelete = (st) => {
-    setMenuOpenId(null);
     setConfirmState({ 
       open: true, 
       stateId: st.Id, 
@@ -204,7 +206,6 @@ const EmployeeStatesList = () => {
 
   // ── Isolated Dynamic On-Demand Print Handler ──
   const handlePrint = useCallback(async (st) => {
-    setMenuOpenId(null);
     try {
       const { printLeaveCertificate } = await import('../../utils/printLeaveCertificate');
       await printLeaveCertificate(st);
@@ -334,29 +335,46 @@ const EmployeeStatesList = () => {
         searchPlaceholder="البحث باسم الموظف أو نوع العطلة..."
       />
 
-      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden flex-1 flex flex-col">
-        <div className="overflow-x-auto flex-1 custom-scrollbar">
+      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden flex-1 min-h-0 flex flex-col relative">
+        <TableRevalidatingBar active={isRefreshing} />
+        <div className="overflow-auto flex-1 min-h-0 custom-scrollbar">
           <table className="w-full text-right border-collapse">
             <thead className="sticky top-0 z-10 bg-white">
               <tr>
                 <HeaderCell label="الموظف" sortKey="Employee" currentSort={sortBy} onSort={handleSort} />
-                <HeaderCell label="الفئة" sortKey="RecordCategory" currentSort={sortBy} onSort={handleSort} />
+                <HeaderCell label="الفئة" sortKey="RecordCategory" currentSort={sortBy} onSort={handleSort} className="w-[120px]" />
                 <HeaderCell label="النوع" sortKey="StateTypeOrReason" currentSort={sortBy} onSort={handleSort} />
-                <HeaderCell label="تاريخ البداية" sortKey="StartDate" currentSort={sortBy} onSort={handleSort} />
-                <HeaderCell label="تاريخ النهاية" sortKey="EndDate" currentSort={sortBy} onSort={handleSort} />
-                <HeaderCell label="المدة (أيام)" sortKey="DaysCount" currentSort={sortBy} onSort={handleSort} />
-                <HeaderCell label="حالة الاستئناف" sortKey="IsResumed" currentSort={sortBy} onSort={handleSort} />
-                <th className="py-4 px-4 font-medium text-sm text-gray-500 whitespace-nowrap bg-white border-b border-gray-100 text-center select-none">الإجراء</th>
+                <HeaderCell label="تاريخ البداية" sortKey="StartDate" currentSort={sortBy} onSort={handleSort} className="w-[130px]" />
+                <HeaderCell label="تاريخ النهاية" sortKey="EndDate" currentSort={sortBy} onSort={handleSort} className="w-[140px]" />
+                <HeaderCell label="المدة (أيام)" sortKey="DaysCount" currentSort={sortBy} onSort={handleSort} align="center" className="w-[110px]" />
+                <HeaderCell label="حالة الاستئناف" sortKey="IsResumed" currentSort={sortBy} onSort={handleSort} className="w-[145px]" />
+                <th className="py-4 px-4 font-medium text-sm text-gray-500 whitespace-nowrap w-[140px] bg-white border-b border-gray-100 text-center select-none">
+                  الإجراءات
+                </th>
               </tr>
             </thead>
-            <tbody className="text-sm divide-y divide-gray-100">
+            <tbody
+              aria-busy={showLoading || isRefreshing}
+              className="text-sm divide-y divide-gray-100"
+            >
               {showLoading ? (
-                <tr>
-                  <td colSpan="8" className="py-12 text-center text-gray-400">
-                    <Loader2 size={32} className="animate-spin mx-auto mb-2 text-emerald-500" />
-                    جاري تحميل البيانات...
-                  </td>
-                </tr>
+                <TableSkeletonRows
+                  rowCount={computeSkeletonRowCount({
+                    page,
+                    pageSize: limit,
+                    total: meta.total,
+                  })}
+                  columns={[
+                    { shape: 'text', barWidth: 'w-36' },
+                    { shape: 'text', barWidth: 'w-16' },
+                    { shape: 'text', barWidth: 'w-28' },
+                    { shape: 'date', barWidth: 'w-20' },
+                    { shape: 'date', barWidth: 'w-20' },
+                    { shape: 'text', align: 'center', barWidth: 'w-10' },
+                    { shape: 'badge', barWidth: 'w-24' },
+                    { shape: 'actions', actionCount: 3 },
+                  ]}
+                />
               ) : states.length === 0 ? (
                 <tr>
                   <td colSpan="8" className="py-12 text-center text-gray-400">
@@ -368,6 +386,19 @@ const EmployeeStatesList = () => {
                 states.map((st) => {
                   const status = getRowStatus(st.EndDate, st.IsResumed, st.CustomEndText || st.customEndText);
                   const empId = st?.EmployeesId || st?.EmployeeId || st?.Employee?.Id;
+                  const canMutate = hasPermission('checkBoxAdd') || hasPermission('checkBoxEdit');
+                  const isPrintable =
+                    hasPermission('checkBoxPrint') &&
+                    (st.RecordCategory?.includes('عطلة') ||
+                      st.StateTypeOrReason === 'سنوية' ||
+                      st.StateTypeOrReason === 'عطلة سنوية' ||
+                      st.StateTypeOrReason === 'عطلة مرضية' ||
+                      st.StateTypeOrReason === 'عطلة أمومة');
+                  const printLabel =
+                    st.StateTypeOrReason === 'عطلة مرضية' || st.StateTypeOrReason === 'عطلة أمومة'
+                      ? 'طباعة المقرر'
+                      : 'طباعة السند';
+
                   return (
                     <tr key={st.Id} className={`${getRowBgStyles(status)} transition-colors group`}>
                       <td className="py-3 px-4 font-bold text-slate-800">
@@ -423,64 +454,49 @@ const EmployeeStatesList = () => {
                       <td className="py-3 px-4">
                         <LeaveStatusBadge status={status} />
                       </td>
-                      <td className="py-3 px-4 text-center">
-                        <div className="relative inline-block text-right">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setMenuOpenId(menuOpenId === st.Id ? null : st.Id);
-                            }}
-                            className="p-1.5 text-gray-400 hover:text-emerald-600 border border-transparent hover:border-gray-200 rounded-lg transition-all cursor-pointer"
-                          >
-                            <MoreVertical size={18} />
-                          </button>
-
-                          {menuOpenId === st.Id && (
-                            <div className="absolute left-0 mt-2 w-44 rounded-xl shadow-lg bg-white ring-1 ring-black/5 z-50 py-1 font-sans">
-                              {(hasPermission('checkBoxAdd') || hasPermission('checkBoxEdit')) && !st.IsResumed && (
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setSelectedState({ ...st, _openResumption: true });
-                                    setIsModalOpen(true);
-                                    setMenuOpenId(null);
-                                  }}
-                                  className="w-full text-right px-4 py-2 text-sm font-bold text-emerald-700 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer transition-colors"
-                                >
-                                  <UserCheck size={15} className="text-emerald-600" />
-                                  إدراج استئناف
-                                </button>
-                              )}
-                              {(hasPermission('checkBoxAdd') || hasPermission('checkBoxEdit')) && (
-                                <button
-                                  onClick={(e) => { e.stopPropagation(); setSelectedState(st); setIsModalOpen(true); setMenuOpenId(null); }}
-                                  className="w-full text-right px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2 cursor-pointer transition-colors"
-                                >
-                                  <Edit2 size={14} className="text-gray-500" />
-                                  تعديل السجل
-                                </button>
-                              )}
-                              {hasPermission('checkBoxPrint') && (st.RecordCategory?.includes('عطلة') || st.StateTypeOrReason === 'سنوية' || st.StateTypeOrReason === 'عطلة سنوية' || st.StateTypeOrReason === 'عطلة مرضية' || st.StateTypeOrReason === 'عطلة أمومة') && (
-                                <button
-                                  onClick={(e) => { e.stopPropagation(); handlePrint(st); }}
-                                  className="w-full text-right px-4 py-2 text-sm text-emerald-600 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer transition-colors"
-                                >
-                                  <Printer size={14} />
-                                  {st.StateTypeOrReason === 'عطلة مرضية' || st.StateTypeOrReason === 'عطلة أمومة' ? 'طباعة المقرر' : 'طباعة السند'}
-                                </button>
-                              )}
-                              {hasPermission('checkBoxDelete') && (
-                                <button
-                                  onClick={(e) => { e.stopPropagation(); handleDelete(st); }}
-                                  className="w-full text-right px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2 cursor-pointer transition-colors"
-                                >
-                                  <Trash2 size={14} />
-                                  حذف
-                                </button>
-                              )}
-                            </div>
-                          )}
-                        </div>
+                      <td className="py-3 px-4 text-center w-[140px]">
+                        <RowActions
+                          actions={[
+                            {
+                              key: 'print',
+                              label: printLabel,
+                              icon: Printer,
+                              variant: 'print',
+                              hidden: !isPrintable,
+                              onClick: () => handlePrint(st),
+                            },
+                            {
+                              key: 'edit',
+                              label: 'تعديل السجل',
+                              icon: Pencil,
+                              hidden: !canMutate,
+                              onClick: () => {
+                                setSelectedState(st);
+                                setIsModalOpen(true);
+                              },
+                            },
+                            {
+                              key: 'resume',
+                              label: 'إدراج استئناف',
+                              icon: UserCheck,
+                              variant: 'primary',
+                              hidden: !(canMutate && !st.IsResumed),
+                              onClick: () => {
+                                setSelectedState({ ...st, _openResumption: true });
+                                setIsModalOpen(true);
+                              },
+                            },
+                            {
+                              key: 'delete',
+                              label: 'حذف السجل',
+                              icon: Trash2,
+                              variant: 'danger',
+                              dividerBefore: true,
+                              hidden: !hasPermission('checkBoxDelete'),
+                              onClick: () => handleDelete(st),
+                            },
+                          ]}
+                        />
                       </td>
                     </tr>
                   );
@@ -490,25 +506,29 @@ const EmployeeStatesList = () => {
           </table>
         </div>
 
-        <div className="bg-white px-6 py-4 border-t border-gray-100 flex items-center justify-between">
+        <div
+          className={`bg-white px-6 py-4 border-t border-gray-100 flex items-center justify-between transition-opacity ${
+            showLoading ? 'opacity-60 pointer-events-none' : ''
+          }`}
+        >
           {/* RTL order: السابق (right) → page (middle) → التالي (left) */}
           <div className="flex gap-2">
             <button
               id="leaves-prev-page"
               onClick={() => setPage(p => Math.max(1, p - 1))}
-              disabled={page === 1}
+              disabled={showLoading || page === 1}
               className="flex items-center gap-1 px-4 py-1.5 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors cursor-pointer"
             >
               <ChevronRight size={15} />
               السابق
             </button>
             <button className="px-4 py-1.5 bg-emerald-500 text-white rounded-lg text-sm font-medium shadow-sm">
-              {meta.page}
+              {meta.page || page}
             </button>
             <button
               id="leaves-next-page"
               onClick={() => setPage(p => Math.min(meta.totalPages, p + 1))}
-              disabled={page === meta.totalPages || meta.totalPages === 0}
+              disabled={showLoading || page === meta.totalPages || meta.totalPages === 0}
               className="flex items-center gap-1 px-4 py-1.5 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors cursor-pointer"
             >
               التالي
@@ -524,8 +544,9 @@ const EmployeeStatesList = () => {
             أظهر
             <select
               value={limit}
+              disabled={showLoading}
               onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }}
-              className="border border-gray-200 rounded-lg px-2 py-1 outline-none bg-white text-slate-800 cursor-pointer"
+              className="border border-gray-200 rounded-lg px-2 py-1 outline-none bg-white text-slate-800 cursor-pointer disabled:opacity-60"
             >
               <option value={25}>25</option>
               <option value={50}>50</option>

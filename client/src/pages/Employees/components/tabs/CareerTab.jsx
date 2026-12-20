@@ -11,7 +11,7 @@ import {
   Clock,
   CheckCircle2,
   Plus,
-  Edit3,
+  Pencil,
   Trash2,
   Loader2,
   X,
@@ -21,6 +21,9 @@ import {
   MessageSquare,
   Printer,
 } from 'lucide-react';
+import ActionTooltip from '../../../../components/common/ActionTooltip';
+import RowActions from '../../../../components/common/RowActions';
+import TableSkeletonRows from '../../../../components/common/TableSkeletonRows';
 
 const ExperienceDecisionModal = lazy(() =>
   import('../../../../components/OfficialDocuments/ExperienceDecisionModal')
@@ -445,17 +448,22 @@ const CareerTab = ({ employee, onRefresh, showConfirm, closeConfirm }) => {
                 <th className="py-4 px-6 font-medium">تاريخ التعيين</th>
                 <th className="py-4 px-6 font-medium">المقرر</th>
                 <th className="py-4 px-6 font-medium">ملاحظات</th>
-                <th className="py-4 px-6 font-medium w-16 text-center">إجراء</th>
+                <th className="py-4 px-6 font-medium w-[140px] text-center">الإجراءات</th>
               </tr>
             </thead>
-            <tbody className="text-sm text-slate-700 divide-y divide-gray-100">
-              {isCareerLoading ? (
-                <tr>
-                  <td colSpan="5" className="py-12 text-center text-gray-400">
-                    <Loader2 size={32} className="animate-spin mx-auto mb-2 text-emerald-500" />
-                    جاري تحميل البيانات...
-                  </td>
-                </tr>
+            <tbody aria-busy={isCareerLoading} className="text-sm text-slate-700 divide-y divide-gray-100">
+              {isCareerLoading && rankHistory.length === 0 ? (
+                <TableSkeletonRows
+                  rowCount={3}
+                  cellPaddingClass="py-4 px-6"
+                  columns={[
+                    { shape: 'text', barWidth: 'w-36' },
+                    { shape: 'date', barWidth: 'w-24' },
+                    { shape: 'text', barWidth: 'w-32' },
+                    { shape: 'text', barWidth: 'w-28' },
+                    { shape: 'actions', actionCount: 2 },
+                  ]}
+                />
               ) : rankHistory.length === 0 ? (
                 <tr>
                   <td colSpan="5" className="py-12 text-center text-gray-400">
@@ -474,23 +482,24 @@ const CareerTab = ({ employee, onRefresh, showConfirm, closeConfirm }) => {
                       {normalizeEmbeddedDates(record.Reference) || '—'}
                     </td>
                     <td className="py-4 px-6 text-gray-600">{record.Notes || '—'}</td>
-                    <td className="py-4 px-6">
-                      <div className="flex items-center justify-center gap-2">
-                        <button
-                          onClick={() => handleEditRank(record)}
-                          className="text-blue-500 hover:text-blue-700 hover:bg-blue-50 p-2 rounded-lg transition-colors cursor-pointer"
-                          title="تعديل"
-                        >
-                          <Edit3 size={16} />
-                        </button>
-                        <button
-                          onClick={() => handleDeleteRank(record.Id)}
-                          className="text-red-500 hover:text-red-700 hover:bg-red-50 p-2 rounded-lg transition-colors cursor-pointer"
-                          title="حذف"
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
+                    <td className="py-4 px-6 w-[140px] text-center">
+                      <RowActions
+                        actions={[
+                          {
+                            key: 'edit',
+                            label: 'تعديل الترقية',
+                            icon: Pencil,
+                            onClick: () => handleEditRank(record),
+                          },
+                          {
+                            key: 'delete',
+                            label: 'حذف الترقية',
+                            icon: Trash2,
+                            variant: 'danger',
+                            onClick: () => handleDeleteRank(record.Id),
+                          },
+                        ]}
+                      />
                     </td>
                   </tr>
                 ))
@@ -527,17 +536,22 @@ const CareerTab = ({ employee, onRefresh, showConfirm, closeConfirm }) => {
                   <th className="py-4 px-6 font-medium">تاريخ التعيين</th>
                   <th className="py-4 px-6 font-medium">تاريخ الانتهاء</th>
                   <th className="py-4 px-6 font-medium">المقرر</th>
-                  <th className="py-4 px-6 font-medium w-16 text-center">إجراء</th>
+                  <th className="py-4 px-6 font-medium w-[140px] text-center">الإجراءات</th>
                 </tr>
               </thead>
-              <tbody className="text-sm text-slate-700 divide-y divide-gray-100">
-                {isCareerLoading ? (
-                  <tr>
-                    <td colSpan="5" className="py-12 text-center text-gray-400">
-                      <Loader2 size={32} className="animate-spin mx-auto mb-2 text-emerald-500" />
-                      جاري تحميل البيانات...
-                    </td>
-                  </tr>
+              <tbody aria-busy={isCareerLoading} className="text-sm text-slate-700 divide-y divide-gray-100">
+                {isCareerLoading && positionHistory.length === 0 ? (
+                  <TableSkeletonRows
+                    rowCount={2}
+                    cellPaddingClass="py-4 px-6"
+                    columns={[
+                      { shape: 'text', barWidth: 'w-36' },
+                      { shape: 'date', barWidth: 'w-24' },
+                      { shape: 'date', barWidth: 'w-20' },
+                      { shape: 'text', barWidth: 'w-32' },
+                      { shape: 'actions', actionCount: 2 },
+                    ]}
+                  />
                 ) : positionHistory.length === 0 ? (
                   <tr>
                     <td colSpan="5" className="py-12 text-center text-gray-400">
@@ -562,23 +576,24 @@ const CareerTab = ({ employee, onRefresh, showConfirm, closeConfirm }) => {
                       <td className="py-4 px-6 text-gray-600">
                         {normalizeEmbeddedDates(record.Reference) || '—'}
                       </td>
-                      <td className="py-4 px-6">
-                        <div className="flex items-center justify-center gap-2">
-                          <button
-                            onClick={() => handleEditPosition(record)}
-                            className="text-blue-500 hover:text-blue-700 hover:bg-blue-50 p-2 rounded-lg transition-colors cursor-pointer"
-                            title="تعديل"
-                          >
-                            <Edit3 size={16} />
-                          </button>
-                          <button
-                            onClick={() => handleDeletePosition(record.Id)}
-                            className="text-red-500 hover:text-red-700 hover:bg-red-50 p-2 rounded-lg transition-colors cursor-pointer"
-                            title="حذف"
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </div>
+                      <td className="py-4 px-6 w-[140px] text-center">
+                        <RowActions
+                          actions={[
+                            {
+                              key: 'edit',
+                              label: 'تعديل المنصب',
+                              icon: Pencil,
+                              onClick: () => handleEditPosition(record),
+                            },
+                            {
+                              key: 'delete',
+                              label: 'حذف المنصب',
+                              icon: Trash2,
+                              variant: 'danger',
+                              onClick: () => handleDeletePosition(record.Id),
+                            },
+                          ]}
+                        />
                       </td>
                     </tr>
                   ))
@@ -687,10 +702,23 @@ const CareerTab = ({ employee, onRefresh, showConfirm, closeConfirm }) => {
 
           {/* Content Area */}
           <div className="p-6">
-            {isDegreeLoading ? (
-              <div className="py-12 text-center text-gray-400">
-                <Loader2 size={32} className="animate-spin mx-auto mb-2 text-emerald-500" />
-                <p className="text-sm">جاري تحميل حركة الدرجات...</p>
+            {isDegreeLoading && sortedDegrees.length === 0 ? (
+              <div className="space-y-3" aria-busy="true">
+                {Array.from({ length: 3 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="animate-pulse flex items-center justify-between gap-4 px-5 py-4 rounded-xl border border-slate-200 bg-white"
+                  >
+                    <div className="h-4 w-24 bg-slate-200/80 rounded" />
+                    <div className="h-6 w-20 bg-slate-200/75 rounded-lg" />
+                    <div className="h-4 w-32 bg-slate-200/80 rounded" />
+                    <div className="h-6 w-36 bg-slate-200/70 rounded-lg" />
+                    <div className="flex gap-1">
+                      <div className="w-8 h-8 rounded-lg bg-slate-200/75" />
+                      <div className="w-8 h-8 rounded-lg bg-slate-200/75" />
+                    </div>
+                  </div>
+                ))}
               </div>
             ) : sortedDegrees.length === 0 ? (
               <div className="py-12 px-4 text-center">
@@ -773,35 +801,35 @@ const CareerTab = ({ employee, onRefresh, showConfirm, closeConfirm }) => {
                         </div>
 
                         {/* Column 5 — Notes & Actions (col-span-1) */}
-                        <div className="col-span-1 sm:col-span-1 flex items-center justify-end gap-1 sm:gap-2">
+                        <div className="col-span-1 sm:col-span-1 flex items-center justify-end gap-1">
                           {record.Notes && record.Notes.trim() && record.Notes !== '—' && (
-                            <div
-                              className="p-1.5 rounded-md text-amber-700 bg-amber-50 border border-amber-200/70 cursor-help shrink-0 transition-colors hover:bg-amber-100"
-                              title={record.Notes}
-                            >
-                              <MessageSquare size={13} />
-                            </div>
+                            <ActionTooltip label={record.Notes}>
+                              <div className="p-1.5 rounded-md text-amber-700 bg-amber-50 border border-amber-200/70 cursor-help shrink-0 transition-colors hover:bg-amber-100">
+                                <MessageSquare size={13} />
+                              </div>
+                            </ActionTooltip>
                           )}
 
-                          {hasPermission('checkBoxEdit') && (
-                            <button
-                              onClick={() => handleEditDegree(record)}
-                              className="text-slate-400 hover:text-blue-600 hover:bg-blue-50 p-1.5 rounded-lg transition-colors cursor-pointer shrink-0"
-                              title="تعديل الدرجة"
-                            >
-                              <Edit3 size={15} />
-                            </button>
-                          )}
-
-                          {hasPermission('checkBoxDelete') && (
-                            <button
-                              onClick={() => handleDeleteDegree(record.Id)}
-                              className="text-slate-400 hover:text-red-600 hover:bg-red-50 p-1.5 rounded-lg transition-colors cursor-pointer shrink-0"
-                              title="حذف الدرجة"
-                            >
-                              <Trash2 size={15} />
-                            </button>
-                          )}
+                          <RowActions
+                            align="end"
+                            actions={[
+                              {
+                                key: 'edit',
+                                label: 'تعديل الدرجة',
+                                icon: Pencil,
+                                hidden: !hasPermission('checkBoxEdit'),
+                                onClick: () => handleEditDegree(record),
+                              },
+                              {
+                                key: 'delete',
+                                label: 'حذف الدرجة',
+                                icon: Trash2,
+                                variant: 'danger',
+                                hidden: !hasPermission('checkBoxDelete'),
+                                onClick: () => handleDeleteDegree(record.Id),
+                              },
+                            ]}
+                          />
                         </div>
                       </div>
                     </div>
@@ -905,10 +933,24 @@ const CareerTab = ({ employee, onRefresh, showConfirm, closeConfirm }) => {
               </div>
             )}
 
-            {isDegreeLoading ? (
-              <div className="py-12 text-center text-gray-400">
-                <Loader2 size={32} className="animate-spin mx-auto mb-2 text-emerald-500" />
-                <p className="text-sm">جاري تحميل تعويض الخبرة المهنية...</p>
+            {isDegreeLoading && sortedDegrees.length === 0 ? (
+              <div className="space-y-2.5" aria-busy="true">
+                {Array.from({ length: 3 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="animate-pulse flex items-center justify-between gap-4 px-5 py-4 rounded-xl border border-slate-200 bg-white"
+                  >
+                    <div className="h-4 w-28 bg-slate-200/80 rounded" />
+                    <div className="h-7 w-40 bg-slate-200/75 rounded-lg" />
+                    <div className="h-4 w-24 bg-slate-200/80 rounded" />
+                    <div className="h-6 w-32 bg-slate-200/70 rounded-lg" />
+                    <div className="flex gap-1">
+                      <div className="w-8 h-8 rounded-lg bg-slate-200/75" />
+                      <div className="w-8 h-8 rounded-lg bg-slate-200/75" />
+                      <div className="w-8 h-8 rounded-lg bg-slate-200/75" />
+                    </div>
+                  </div>
+                ))}
               </div>
             ) : sortedDegrees.length === 0 ? (
               <div className="py-12 px-4 text-center">
@@ -996,45 +1038,43 @@ const CareerTab = ({ employee, onRefresh, showConfirm, closeConfirm }) => {
                           )}
                         </div>
 
-                        {/* Column 5 (col-span-2 flex items-center justify-end gap-1 sm:gap-1.5) */}
-                        <div className="col-span-1 sm:col-span-2 flex items-center justify-end gap-1 sm:gap-1.5">
+                        {/* Column 5 (col-span-2 flex items-center justify-end gap-1) */}
+                        <div className="col-span-1 sm:col-span-2 flex items-center justify-end gap-1">
                           {deg.Notes && deg.Notes.trim() && deg.Notes !== '—' && (
-                            <div
-                              className="p-1.5 rounded-md text-amber-700 bg-amber-50 border border-amber-200/70 cursor-help shrink-0 transition-colors hover:bg-amber-100"
-                              title={deg.Notes}
-                            >
-                              <MessageSquare size={13} />
-                            </div>
+                            <ActionTooltip label={deg.Notes}>
+                              <div className="p-1.5 rounded-md text-amber-700 bg-amber-50 border border-amber-200/70 cursor-help shrink-0 transition-colors hover:bg-amber-100">
+                                <MessageSquare size={13} />
+                              </div>
+                            </ActionTooltip>
                           )}
 
-                          <button
-                            type="button"
-                            onClick={() => handlePrintExperienceDecision(deg, prevDeg)}
-                            className="text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50 p-1.5 rounded-lg transition-colors cursor-pointer shrink-0"
-                            title="طباعة مقرر تعويض الخبرة المهنية"
-                          >
-                            <Printer size={15} />
-                          </button>
-
-                          {hasPermission('checkBoxEdit') && (
-                            <button
-                              onClick={() => handleEditContractualDegree(deg)}
-                              className="text-slate-400 hover:text-blue-600 hover:bg-blue-50 p-1.5 rounded-lg transition-colors cursor-pointer shrink-0"
-                              title="تعديل تعويض الخبرة"
-                            >
-                              <Edit3 size={15} />
-                            </button>
-                          )}
-
-                          {hasPermission('checkBoxDelete') && (
-                            <button
-                              onClick={() => handleDeleteContractualDegree(deg.Id, years)}
-                              className="text-slate-400 hover:text-red-600 hover:bg-red-50 p-1.5 rounded-lg transition-colors cursor-pointer shrink-0"
-                              title="حذف تعويض الخبرة"
-                            >
-                              <Trash2 size={15} />
-                            </button>
-                          )}
+                          <RowActions
+                            align="end"
+                            actions={[
+                              {
+                                key: 'print',
+                                label: 'طباعة مقرر تعويض الخبرة المهنية',
+                                icon: Printer,
+                                variant: 'print',
+                                onClick: () => handlePrintExperienceDecision(deg, prevDeg),
+                              },
+                              {
+                                key: 'edit',
+                                label: 'تعديل تعويض الخبرة',
+                                icon: Pencil,
+                                hidden: !hasPermission('checkBoxEdit'),
+                                onClick: () => handleEditContractualDegree(deg),
+                              },
+                              {
+                                key: 'delete',
+                                label: 'حذف تعويض الخبرة',
+                                icon: Trash2,
+                                variant: 'danger',
+                                hidden: !hasPermission('checkBoxDelete'),
+                                onClick: () => handleDeleteContractualDegree(deg.Id, years),
+                              },
+                            ]}
+                          />
                         </div>
                       </div>
                     );

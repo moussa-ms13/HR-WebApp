@@ -17,16 +17,20 @@ import { DateText } from '../../utils/dateUtils';
 import { formatEmployeeName } from '../../utils/employeeUtils';
 import {
   FileCheck2,
-  Loader2,
   Printer,
   Eye,
-  Edit2,
+  Pencil,
   Trash2,
   Lock,
   Car,
   ChevronRight,
   ChevronLeft,
 } from 'lucide-react';
+import RowActions from '../../components/common/RowActions';
+import TableSkeletonRows, {
+  computeSkeletonRowCount,
+  TableRevalidatingBar,
+} from '../../components/common/TableSkeletonRows';
 
 const MissionOrderModal = lazy(() => import('./MissionOrderModal'));
 const MissionOrderPrintModal = lazy(() => import('./MissionOrderPrintModal'));
@@ -114,7 +118,7 @@ export default function MissionOrdersList() {
     []
   );
 
-  const { data, isLoading } = useSWR(
+  const { data, isLoading, isValidating } = useSWR(
     [
       '/api/mission-orders',
       page,
@@ -132,6 +136,7 @@ export default function MissionOrdersList() {
   const orders = Array.isArray(data?.data) ? data.data : [];
   const meta = data?.meta || { total: 0, totalPages: 0, page: 1, years: [] };
   const showLoading = isLoading && !data;
+  const isRefreshing = Boolean(data) && isValidating;
 
   const yearOptions = useMemo(
     () =>
@@ -231,12 +236,13 @@ export default function MissionOrdersList() {
       />
 
       {/* Summary Table */}
-      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden flex-1 flex flex-col">
-        <div className="overflow-x-auto flex-1 custom-scrollbar">
+      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden flex-1 min-h-0 flex flex-col relative">
+        <TableRevalidatingBar active={isRefreshing} />
+        <div className="overflow-auto flex-1 min-h-0 custom-scrollbar">
           <table className="w-full text-right border-collapse">
             <thead className="sticky top-0 z-10 bg-white">
               <tr>
-                <th className="py-4 px-4 font-medium text-sm text-gray-500 whitespace-nowrap bg-white border-b border-gray-100">
+                <th className="py-4 px-4 font-medium text-sm text-gray-500 whitespace-nowrap w-[140px] bg-white border-b border-gray-100">
                   الرقم
                 </th>
                 <th className="py-4 px-4 font-medium text-sm text-gray-500 whitespace-nowrap bg-white border-b border-gray-100">
@@ -248,29 +254,43 @@ export default function MissionOrdersList() {
                 <th className="py-4 px-4 font-medium text-sm text-gray-500 whitespace-nowrap bg-white border-b border-gray-100">
                   الوجهة والموضوع
                 </th>
-                <th className="py-4 px-4 font-medium text-sm text-gray-500 whitespace-nowrap bg-white border-b border-gray-100">
+                <th className="py-4 px-4 font-medium text-sm text-gray-500 whitespace-nowrap w-[140px] bg-white border-b border-gray-100">
                   فترة المهمة
                 </th>
-                <th className="py-4 px-4 font-medium text-sm text-gray-500 whitespace-nowrap bg-white border-b border-gray-100">
+                <th className="py-4 px-4 font-medium text-sm text-gray-500 whitespace-nowrap w-[135px] bg-white border-b border-gray-100">
                   وسيلة النقل
                 </th>
-                <th className="py-4 px-4 font-medium text-sm text-gray-500 whitespace-nowrap bg-white border-b border-gray-100">
+                <th className="py-4 px-4 font-medium text-sm text-gray-500 whitespace-nowrap w-[155px] bg-white border-b border-gray-100">
                   تاريخ التحرير (حرر في)
                 </th>
-                <th className="py-4 px-4 font-medium text-sm text-gray-500 whitespace-nowrap bg-white border-b border-gray-100 text-center">
+                <th className="py-4 px-4 font-medium text-sm text-gray-500 whitespace-nowrap w-[140px] bg-white border-b border-gray-100 text-center">
                   الإجراءات
                 </th>
               </tr>
             </thead>
 
-            <tbody className="text-sm divide-y divide-gray-100">
+            <tbody
+              aria-busy={showLoading || isRefreshing}
+              className="text-sm divide-y divide-gray-100"
+            >
               {showLoading ? (
-                <tr>
-                  <td colSpan="8" className="py-12 text-center text-gray-400">
-                    <Loader2 size={32} className="animate-spin mx-auto mb-2 text-emerald-500" />
-                    جاري تحميل أوامر المهمة...
-                  </td>
-                </tr>
+                <TableSkeletonRows
+                  rowCount={computeSkeletonRowCount({
+                    page,
+                    pageSize: limit,
+                    total: meta.total,
+                  })}
+                  columns={[
+                    { shape: 'two-line', barWidth: 'w-20', subBarWidth: 'w-28' },
+                    { shape: 'two-line', barWidth: 'w-36', subBarWidth: 'w-28' },
+                    { shape: 'text', barWidth: 'w-28' },
+                    { shape: 'two-line', barWidth: 'w-32', subBarWidth: 'w-20' },
+                    { shape: 'two-line', barWidth: 'w-24', subBarWidth: 'w-20' },
+                    { shape: 'badge', barWidth: 'w-24' },
+                    { shape: 'two-line', barWidth: 'w-24', subBarWidth: 'w-20' },
+                    { shape: 'actions', actionCount: 3 },
+                  ]}
+                />
               ) : orders.length === 0 ? (
                 <tr>
                   <td colSpan="8" className="py-12 text-center text-gray-400">
@@ -293,34 +313,38 @@ export default function MissionOrdersList() {
                     >
                       {/* 1. Order Number / Year */}
                       <td className="py-3 px-4 whitespace-nowrap">
-                        <div className="font-mono font-bold text-slate-800" dir="ltr">
-                          {order.OrderNumber} / {order.OrderYear}
-                        </div>
-                        <div
-                          className="text-[11px] font-mono text-gray-400 mt-0.5"
-                          dir="ltr"
-                          title="رمز التحقق الرقمي QR"
-                        >
-                          {order.VerificationCode}
+                        <div className="min-h-[38px] flex flex-col justify-center">
+                          <div className="font-mono font-bold text-slate-800" dir="ltr">
+                            {order.OrderNumber} / {order.OrderYear}
+                          </div>
+                          <div
+                            className="text-[11px] font-mono text-gray-400 mt-0.5"
+                            dir="ltr"
+                            title="رمز التحقق الرقمي QR"
+                          >
+                            {order.VerificationCode}
+                          </div>
                         </div>
                       </td>
 
                       {/* 2. Employee */}
                       <td className="py-3 px-4">
-                        <Link
-                          to={`/employees/${empId}`}
-                          state={{ from: location.pathname + location.search }}
-                          className="font-bold text-slate-800 hover:text-emerald-700 transition-colors"
-                        >
-                          {formatEmployeeName(emp, 'غير محدد')}
-                        </Link>
-                        {(emp?.Province || dirDisplay) && (
-                          <div className="text-xs text-gray-400 mt-0.5 truncate max-w-[230px]">
-                            {emp?.Province ? `ولاية ${emp.Province}` : ''}
-                            {emp?.Province && dirDisplay ? ' — ' : ''}
-                            {dirDisplay}
-                          </div>
-                        )}
+                        <div className="min-h-[38px] flex flex-col justify-center">
+                          <Link
+                            to={`/employees/${empId}`}
+                            state={{ from: location.pathname + location.search }}
+                            className="font-bold text-slate-800 hover:text-emerald-700 transition-colors"
+                          >
+                            {formatEmployeeName(emp, 'غير محدد')}
+                          </Link>
+                          {(emp?.Province || dirDisplay) && (
+                            <div className="text-xs text-gray-400 mt-0.5 truncate max-w-[230px]">
+                              {emp?.Province ? `ولاية ${emp.Province}` : ''}
+                              {emp?.Province && dirDisplay ? ' — ' : ''}
+                              {dirDisplay}
+                            </div>
+                          )}
+                        </div>
                       </td>
 
                       {/* 3. Rank / Position */}
@@ -333,27 +357,31 @@ export default function MissionOrdersList() {
 
                       {/* 4. Destination + Subject */}
                       <td className="py-3 px-4 max-w-[220px]">
-                        <div
-                          className="font-semibold text-slate-800 truncate"
-                          title={order.Destination}
-                        >
-                          {order.Destination}
-                        </div>
-                        <div
-                          className="text-xs text-gray-400 truncate mt-0.5"
-                          title={order.MissionSubject}
-                        >
-                          {order.MissionSubject || 'مهمة إدارية'}
+                        <div className="min-h-[38px] flex flex-col justify-center">
+                          <div
+                            className="font-semibold text-slate-800 truncate"
+                            title={order.Destination}
+                          >
+                            {order.Destination}
+                          </div>
+                          <div
+                            className="text-xs text-gray-400 truncate mt-0.5"
+                            title={order.MissionSubject}
+                          >
+                            {order.MissionSubject || 'مهمة إدارية'}
+                          </div>
                         </div>
                       </td>
 
                       {/* 5. Mission Period */}
                       <td className="py-3 px-4 font-mono text-gray-600 whitespace-nowrap">
-                        <div>
-                          <DateText value={order.DepartureDate} />
-                        </div>
-                        <div className="text-xs text-gray-400 font-sans">
-                          إلى <DateText value={order.ReturnDate} />
+                        <div className="min-h-[38px] flex flex-col justify-center">
+                          <div>
+                            <DateText value={order.DepartureDate} />
+                          </div>
+                          <div className="text-xs text-gray-400 font-sans">
+                            إلى <DateText value={order.ReturnDate} />
+                          </div>
                         </div>
                       </td>
 
@@ -367,61 +395,54 @@ export default function MissionOrdersList() {
 
                       {/* 7. Issue Date + 3-Day Lock Indicator */}
                       <td className="py-3 px-4 whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5 font-mono text-gray-700">
-                          <DateText value={order.IssueDate} />
-                          {order.isIssueDateLocked && (
-                            <span
-                              className="inline-flex items-center justify-center w-5 h-5 rounded-md bg-amber-50 text-amber-700 border border-amber-200"
-                              title="تاريخ إنشاء الوثيقة مقفل (مرّ أكثر من 3 أيام على الإنشاء)"
-                            >
-                              <Lock size={11} />
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-[11px] text-gray-400 mt-0.5">
-                          الموقّع: {order.SignatoryTitle || 'المدير'}
+                        <div className="min-h-[38px] flex flex-col justify-center">
+                          <div className="inline-flex items-center gap-1.5 font-mono text-gray-700">
+                            <DateText value={order.IssueDate} />
+                            {order.isIssueDateLocked && (
+                              <span
+                                className="inline-flex items-center justify-center w-5 h-5 rounded-md bg-amber-50 text-amber-700 border border-amber-200"
+                                title="تاريخ إنشاء الوثيقة مقفل (مرّ أكثر من 3 أيام على الإنشاء)"
+                              >
+                                <Lock size={11} />
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-gray-400 mt-0.5">
+                            الموقّع: {order.SignatoryTitle || 'المدير'}
+                          </div>
                         </div>
                       </td>
 
-                      {/* 8. Actions: Re-View/Print + Edit + Delete */}
-                      <td className="py-3 px-4 text-center whitespace-nowrap">
-                        <div className="inline-flex items-center justify-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => handlePreviewPrint(order)}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition-colors cursor-pointer"
-                            title={
-                              canPrint
-                                ? 'معاينة وإعادة طباعة الوثيقة (صفحتان A4)'
-                                : 'معاينة الوثيقة (صفحتان A4)'
-                            }
-                          >
-                            {canPrint ? <Printer size={14} /> : <Eye size={14} />}
-                            <span>{canPrint ? 'معاينة وطباعة' : 'معاينة'}</span>
-                          </button>
-
-                          {canEdit && (
-                            <button
-                              type="button"
-                              onClick={() => handleEdit(order)}
-                              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
-                              title="تعديل بيانات الأمر بالمهمة"
-                            >
-                              <Edit2 size={15} />
-                            </button>
-                          )}
-
-                          {canDelete && (
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteClick(order)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-                              title="حذف الأمر بالمهمة"
-                            >
-                              <Trash2 size={15} />
-                            </button>
-                          )}
-                        </div>
+                      {/* 8. Standardized Row Actions */}
+                      <td className="py-3 px-4 text-center whitespace-nowrap w-[140px]">
+                        <RowActions
+                          actions={[
+                            {
+                              key: 'preview-print',
+                              label: canPrint
+                                ? 'معاينة وطباعة الوثيقة (A4)'
+                                : 'معاينة الوثيقة (A4)',
+                              icon: canPrint ? Printer : Eye,
+                              variant: canPrint ? 'print' : 'default',
+                              onClick: () => handlePreviewPrint(order),
+                            },
+                            {
+                              key: 'edit',
+                              label: 'تعديل الأمر بالمهمة',
+                              icon: Pencil,
+                              hidden: !canEdit,
+                              onClick: () => handleEdit(order),
+                            },
+                            {
+                              key: 'delete',
+                              label: 'حذف الأمر بالمهمة',
+                              icon: Trash2,
+                              variant: 'danger',
+                              hidden: !canDelete,
+                              onClick: () => handleDeleteClick(order),
+                            },
+                          ]}
+                        />
                       </td>
                     </tr>
                   );
@@ -431,13 +452,17 @@ export default function MissionOrdersList() {
           </table>
         </div>
 
-        {/* Pagination Footer */}
-        <div className="bg-white px-6 py-4 border-t border-gray-100 flex items-center justify-between">
+        {/* Stationary Pagination Footer */}
+        <div
+          className={`bg-white px-6 py-4 border-t border-gray-100 flex items-center justify-between transition-opacity ${
+            showLoading ? 'opacity-60 pointer-events-none' : ''
+          }`}
+        >
           <div className="flex gap-2">
             <button
               type="button"
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={page === 1}
+              disabled={showLoading || page === 1}
               className="flex items-center gap-1 px-4 py-1.5 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors cursor-pointer"
             >
               <ChevronRight size={15} />
@@ -452,7 +477,7 @@ export default function MissionOrdersList() {
             <button
               type="button"
               onClick={() => setPage((p) => Math.min(meta.totalPages, p + 1))}
-              disabled={page === meta.totalPages || meta.totalPages === 0}
+              disabled={showLoading || page === meta.totalPages || meta.totalPages === 0}
               className="flex items-center gap-1 px-4 py-1.5 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors cursor-pointer"
             >
               التالي
@@ -468,11 +493,12 @@ export default function MissionOrdersList() {
             أظهر
             <select
               value={limit}
+              disabled={showLoading}
               onChange={(e) => {
                 setLimit(Number(e.target.value));
                 setPage(1);
               }}
-              className="border border-gray-200 rounded-lg px-2 py-1 outline-none bg-white text-slate-800 cursor-pointer"
+              className="border border-gray-200 rounded-lg px-2 py-1 outline-none bg-white text-slate-800 cursor-pointer disabled:opacity-60"
             >
               <option value={25}>25</option>
               <option value={50}>50</option>

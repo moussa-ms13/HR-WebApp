@@ -3,14 +3,26 @@ import useSWR from 'swr';
 import { useAuth } from '../../context/AuthContext';
 import JobTitlesService from '../../services/jobTitlesService';
 import JobModal from './JobModal';
-import { 
-  Plus, Search, Edit2, Trash2, Loader2, Briefcase, MoreVertical, 
-  ChevronDown, ChevronRight, ChevronLeft, ArrowUpDown 
+import {
+  Plus,
+  Search,
+  Pencil,
+  Trash2,
+  Briefcase,
+  ChevronDown,
+  ChevronRight,
+  ChevronLeft,
+  ArrowUpDown,
 } from 'lucide-react';
 import { useToast } from '../../components/ui/Toast';
 import ConfirmModal from '../../components/ui/ConfirmModal';
 import { refreshJobTitles } from '../../utils/cacheManager';
 import UnifiedBadge from '../../components/common/UnifiedBadge';
+import RowActions from '../../components/common/RowActions';
+import TableSkeletonRows, {
+  computeSkeletonRowCount,
+  TableRevalidatingBar,
+} from '../../components/common/TableSkeletonRows';
 
 const fetcher = async () => {
   const result = await JobTitlesService.getAll(1, 500, '', { forceRefresh: true });
@@ -72,23 +84,17 @@ const JobsList = () => {
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(25);
 
-  // Modal & Menu states
+  // Modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedJob, setSelectedJob] = useState(null);
-  const [menuOpenId, setMenuOpenId] = useState(null);
 
-  // Close action menus when clicking outside
-  useEffect(() => {
-    const handleClickOutside = () => setMenuOpenId(null);
-    document.addEventListener('click', handleClickOutside);
-    return () => document.removeEventListener('click', handleClickOutside);
-  }, []);
-
-  const { data, error, isLoading, mutate } = useSWR(
+  const { data, error, isLoading, isValidating, mutate } = useSWR(
     '/api/job-titles-all',
     fetcher,
     { revalidateOnFocus: false, keepPreviousData: true }
   );
+  const showLoading = isLoading && !data;
+  const isRefreshing = Boolean(data) && isValidating;
 
   const rawJobs = useMemo(() => {
     if (!data) return [];
@@ -250,29 +256,42 @@ const JobsList = () => {
       </div>
 
       {/* Standalone Table Card */}
-      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden flex-1 flex flex-col relative">
-        <div className="overflow-x-auto flex-1 custom-scrollbar">
+      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden flex-1 min-h-0 flex flex-col relative">
+        <TableRevalidatingBar active={isRefreshing} />
+        <div className="overflow-auto flex-1 min-h-0 custom-scrollbar">
           <table className="w-full text-right border-collapse">
             <thead className="sticky top-0 z-10 bg-white">
               <tr>
-                <HeaderCell label="المعرف" sortKey="Id" currentSort={sortField} onSort={handleSort} />
-                <HeaderCell label="صنف التوظيف" sortKey="EmploymentCategory" currentSort={sortField} onSort={handleSort} />
+                <HeaderCell label="المعرف" sortKey="Id" currentSort={sortField} onSort={handleSort} className="w-[100px]" />
+                <HeaderCell label="صنف التوظيف" sortKey="EmploymentCategory" currentSort={sortField} onSort={handleSort} className="w-[210px]" />
                 <HeaderCell label="اسم الرتبة" sortKey="RankName" currentSort={sortField} onSort={handleSort} />
-                <HeaderCell label="الصنف" sortKey="CategoryLevel" currentSort={sortField} onSort={handleSort} />
-                <HeaderCell label="الرقم الاستدلالي" sortKey="IndexNumber" currentSort={sortField} onSort={handleSort} />
-                <th className="py-4 px-4 font-medium text-sm text-gray-500 whitespace-nowrap bg-white border-b border-gray-100 text-center select-none">
-                  الإجراء
+                <HeaderCell label="الصنف" sortKey="CategoryLevel" currentSort={sortField} onSort={handleSort} className="w-[130px]" />
+                <HeaderCell label="الرقم الاستدلالي" sortKey="IndexNumber" currentSort={sortField} onSort={handleSort} className="w-[150px]" />
+                <th className="py-4 px-4 font-medium text-sm text-gray-500 whitespace-nowrap w-[140px] bg-white border-b border-gray-100 text-center select-none">
+                  الإجراءات
                 </th>
               </tr>
             </thead>
-            <tbody className="text-sm divide-y divide-gray-100">
-              {isLoading ? (
-                <tr>
-                  <td colSpan="6" className="py-12 text-center text-gray-400">
-                    <Loader2 size={32} className="animate-spin mx-auto mb-2 text-emerald-500" />
-                    جاري تحميل البيانات...
-                  </td>
-                </tr>
+            <tbody
+              aria-busy={showLoading || isRefreshing}
+              className="text-sm divide-y divide-gray-100"
+            >
+              {showLoading ? (
+                <TableSkeletonRows
+                  rowCount={computeSkeletonRowCount({
+                    page,
+                    pageSize: limit,
+                    total: sortedJobs.length || null,
+                  })}
+                  columns={[
+                    { shape: 'text', barWidth: 'w-10' },
+                    { shape: 'text', barWidth: 'w-32' },
+                    { shape: 'text', barWidth: 'w-44' },
+                    { shape: 'badge', barWidth: 'w-14' },
+                    { shape: 'text', barWidth: 'w-14' },
+                    { shape: 'actions', actionCount: 2 },
+                  ]}
+                />
               ) : paginatedJobs.length === 0 ? (
                 <tr>
                   <td colSpan="6" className="py-12 text-center text-gray-400">
@@ -292,36 +311,26 @@ const JobsList = () => {
                       </UnifiedBadge>
                     </td>
                     <td className="py-3 px-4 font-mono text-gray-600 text-xs">{job.IndexNumber}</td>
-                    <td className="py-3 px-4 text-center">
-                      <div className="relative inline-block text-right" onClick={(e) => e.stopPropagation()}>
-                        <button 
-                          onClick={() => setMenuOpenId(menuOpenId === job.Id ? null : job.Id)}
-                          className="p-1.5 text-gray-400 hover:text-emerald-600 border border-transparent hover:border-gray-200 rounded-lg transition-all cursor-pointer"
-                        >
-                          <MoreVertical size={18} />
-                        </button>
-                        
-                        {menuOpenId === job.Id && (
-                          <div className="absolute left-0 mt-2 w-48 rounded-xl shadow-lg bg-white ring-1 ring-black/5 z-50 py-1 font-sans">
-                            {hasPermission('checkBoxEdit') && (
-                              <button
-                                onClick={() => { handleEdit(job); setMenuOpenId(null); }}
-                                className="w-full text-right px-4 py-2 text-xs text-gray-700 hover:bg-gray-50 flex items-center gap-2 cursor-pointer transition-colors"
-                              >
-                                <Edit2 size={14} className="text-gray-400" /> تعديل الرتبة
-                              </button>
-                            )}
-                            {hasPermission('checkBoxDelete') && (
-                              <button
-                                onClick={() => { handleDelete(job.Id); setMenuOpenId(null); }}
-                                className="w-full text-right px-4 py-2 text-xs text-red-600 hover:bg-red-50 flex items-center gap-2 cursor-pointer transition-colors border-t border-gray-100"
-                              >
-                                <Trash2 size={14} className="text-red-500" /> حذف الرتبة
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </div>
+                    <td className="py-3 px-4 text-center w-[140px]">
+                      <RowActions
+                        actions={[
+                          {
+                            key: 'edit',
+                            label: 'تعديل الرتبة',
+                            icon: Pencil,
+                            hidden: !hasPermission('checkBoxEdit'),
+                            onClick: () => handleEdit(job),
+                          },
+                          {
+                            key: 'delete',
+                            label: 'حذف الرتبة',
+                            icon: Trash2,
+                            variant: 'danger',
+                            hidden: !hasPermission('checkBoxDelete'),
+                            onClick: () => handleDelete(job.Id),
+                          },
+                        ]}
+                      />
                     </td>
                   </tr>
                 ))
@@ -331,13 +340,17 @@ const JobsList = () => {
         </div>
 
         {/* Unified Bottom Pagination Footer */}
-        <div className="bg-white px-6 py-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+        <div
+          className={`bg-white px-6 py-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 transition-opacity ${
+            showLoading ? 'opacity-60 pointer-events-none' : ''
+          }`}
+        >
           {/* RTL order: السابق (right) → Page (middle) → التالي (left) */}
           <div className="flex gap-2">
             <button
               id="jobs-prev-page"
               onClick={() => setPage(p => Math.max(1, p - 1))}
-              disabled={page === 1}
+              disabled={showLoading || page === 1}
               className="flex items-center gap-1 px-4 py-1.5 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors cursor-pointer"
             >
               <ChevronRight size={15} />
@@ -349,7 +362,7 @@ const JobsList = () => {
             <button
               id="jobs-next-page"
               onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-              disabled={page === totalPages || totalPages === 0}
+              disabled={showLoading || page === totalPages || totalPages === 0}
               className="flex items-center gap-1 px-4 py-1.5 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors cursor-pointer"
             >
               التالي
@@ -366,8 +379,9 @@ const JobsList = () => {
             <select 
               id="jobs-limit-select"
               value={limit}
+              disabled={showLoading}
               onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }}
-              className="border border-gray-200 rounded-lg px-2 py-1 outline-none bg-white text-slate-800 cursor-pointer text-xs"
+              className="border border-gray-200 rounded-lg px-2 py-1 outline-none bg-white text-slate-800 cursor-pointer text-xs disabled:opacity-60"
             >
               <option value={25}>25</option>
               <option value={50}>50</option>

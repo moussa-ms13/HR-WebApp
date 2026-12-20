@@ -6,6 +6,7 @@ import {
   Save, 
   Trash2, 
   Edit3, 
+  Pencil,
   RotateCcw, 
   AlertCircle, 
   CheckCircle2, 
@@ -17,6 +18,8 @@ import LeaveBalancesService from '../../../services/leaveBalancesService';
 import { refreshLeaves } from '../../../utils/cacheManager';
 import { useToast } from '../../../components/ui/Toast';
 import ConfirmModal from '../../../components/ui/ConfirmModal';
+import RowActions from '../../../components/common/RowActions';
+import TableSkeletonRows from '../../../components/common/TableSkeletonRows';
 
 /**
  * ManageLeaveDebtModal
@@ -396,12 +399,7 @@ const ManageLeaveDebtModal = ({ isOpen, onClose, employeeId, employeeName }) => 
               </span>
             </div>
 
-            {isLoading ? (
-              <div className="py-12 text-center text-slate-400 flex flex-col items-center justify-center">
-                <Loader2 size={28} className="animate-spin text-emerald-600 mb-2" />
-                <span className="text-xs">جاري تحميل بيانات الأرصدة...</span>
-              </div>
-            ) : balances.length === 0 ? (
+            {!isLoading && balances.length === 0 ? (
               <div className="py-10 text-center text-slate-400">
                 <Calendar size={32} className="mx-auto text-slate-300 mb-2" />
                 <p className="text-sm font-medium">لا توجد أرصدة مسجلة لهذا الموظف</p>
@@ -417,86 +415,102 @@ const ManageLeaveDebtModal = ({ isOpen, onClose, employeeId, employeeName }) => 
                       <th className="py-3 px-4 font-bold text-center">المستهلك</th>
                       <th className="py-3 px-4 font-bold text-center">المتبقي</th>
                       <th className="py-3 px-4 font-bold">الملاحظات / المرجع</th>
-                      <th className="py-3 px-4 font-bold text-center w-24">الإجراءات</th>
+                      <th className="py-3 px-4 font-bold text-center w-[120px]">الإجراءات</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {balances.map((item) => {
-                      const itemYear = item.Year ?? item.year;
-                      const itemTotal = item.TotalDays ?? item.totalDays ?? 30;
-                      const itemConsumed = item.ConsumedDays ?? item.consumedDays ?? 0;
-                      const itemRemaining = item.RemainingDays ?? item.remainingDays ?? 0;
-                      const itemNotes = item.Notes ?? item.notes ?? '';
-                      const isRowDeleting = deletingYear === itemYear;
-                      const isCurrentEdit = isEditingRow && year === itemYear;
+                  <tbody aria-busy={isLoading} className="divide-y divide-slate-100">
+                    {isLoading ? (
+                      <TableSkeletonRows
+                        rowCount={3}
+                        cellPaddingClass="py-3.5 px-4"
+                        columns={[
+                          { shape: 'text', align: 'center', barWidth: 'w-12' },
+                          { shape: 'text', align: 'center', barWidth: 'w-10' },
+                          { shape: 'text', align: 'center', barWidth: 'w-10' },
+                          { shape: 'badge', align: 'center', barWidth: 'w-16' },
+                          { shape: 'text', barWidth: 'w-36' },
+                          { shape: 'actions', actionCount: 2 },
+                        ]}
+                      />
+                    ) : (
+                      balances.map((item) => {
+                        const itemYear = item.Year ?? item.year;
+                        const itemTotal = item.TotalDays ?? item.totalDays ?? 30;
+                        const itemConsumed = item.ConsumedDays ?? item.consumedDays ?? 0;
+                        const itemRemaining = item.RemainingDays ?? item.remainingDays ?? 0;
+                        const itemNotes = item.Notes ?? item.notes ?? '';
+                        const isRowDeleting = deletingYear === itemYear;
+                        const isCurrentEdit = isEditingRow && year === itemYear;
 
-                      return (
-                        <tr 
-                          key={item.Id ?? item.id ?? itemYear}
-                          className={`hover:bg-slate-50/80 transition-colors ${
-                            isCurrentEdit ? 'bg-blue-50/50' : ''
-                          }`}
-                        >
-                          {/* Year */}
-                          <td className="py-3.5 px-4 text-center font-bold text-slate-800">
-                            {itemYear}
-                          </td>
+                        return (
+                          <tr
+                            key={item.Id ?? item.id ?? itemYear}
+                            className={`hover:bg-slate-50/80 transition-colors ${
+                              isCurrentEdit ? 'bg-blue-50/50' : ''
+                            }`}
+                          >
+                            {/* Year */}
+                            <td className="py-3.5 px-4 text-center font-bold text-slate-800">
+                              {itemYear}
+                            </td>
 
-                          {/* Total */}
-                          <td className="py-3.5 px-4 text-center text-slate-600 font-semibold">
-                            {itemTotal}
-                          </td>
+                            {/* Total */}
+                            <td className="py-3.5 px-4 text-center text-slate-600 font-semibold">
+                              {itemTotal}
+                            </td>
 
-                          {/* Consumed */}
-                          <td className="py-3.5 px-4 text-center text-amber-600 font-semibold">
-                            {itemConsumed}
-                          </td>
+                            {/* Consumed */}
+                            <td className="py-3.5 px-4 text-center text-amber-600 font-semibold">
+                              {itemConsumed}
+                            </td>
 
-                          {/* Remaining */}
-                          <td className="py-3.5 px-4 text-center">
-                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                              itemRemaining > 0 
-                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' 
-                                : 'bg-red-100 text-red-800 border border-red-200'
-                            }`}>
-                              {itemRemaining} يوم
-                            </span>
-                          </td>
-
-                          {/* Notes */}
-                          <td className="py-3.5 px-4 text-xs text-slate-600 max-w-xs truncate" title={itemNotes}>
-                            {itemNotes || <span className="text-slate-300">—</span>}
-                          </td>
-
-                          {/* Actions */}
-                          <td className="py-3.5 px-4 text-center">
-                            <div className="flex items-center justify-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => handleEditRow(item)}
-                                className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                                title="تعديل"
+                            {/* Remaining */}
+                            <td className="py-3.5 px-4 text-center">
+                              <span
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                                  itemRemaining > 0
+                                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                    : 'bg-red-100 text-red-800 border border-red-200'
+                                }`}
                               >
-                                <Edit3 size={15} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDelete(itemYear)}
-                                disabled={isRowDeleting}
-                                className="p-1.5 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-40"
-                                title="حذف"
-                              >
-                                {isRowDeleting ? (
-                                  <Loader2 size={15} className="animate-spin text-red-600" />
-                                ) : (
-                                  <Trash2 size={15} />
-                                )}
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                                {itemRemaining} يوم
+                              </span>
+                            </td>
+
+                            {/* Notes */}
+                            <td
+                              className="py-3.5 px-4 text-xs text-slate-600 max-w-xs truncate"
+                              title={itemNotes}
+                            >
+                              {itemNotes || <span className="text-slate-300">—</span>}
+                            </td>
+
+                            {/* Standardized Actions */}
+                            <td className="py-3.5 px-4 text-center w-[120px]">
+                              <RowActions
+                                actions={[
+                                  {
+                                    key: 'edit',
+                                    label: 'تعديل الرصيد',
+                                    icon: Pencil,
+                                    onClick: () => handleEditRow(item),
+                                  },
+                                  {
+                                    key: 'delete',
+                                    label: 'حذف سجل السنة',
+                                    icon: Trash2,
+                                    variant: 'danger',
+                                    loading: isRowDeleting,
+                                    disabled: isRowDeleting,
+                                    onClick: () => handleDelete(itemYear),
+                                  },
+                                ]}
+                              />
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
                   </tbody>
                 </table>
               </div>
