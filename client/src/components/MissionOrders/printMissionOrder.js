@@ -22,11 +22,16 @@ export function normalizeMissionOrderForDocument(order = {}) {
 
 /**
  * Isolated 2-Page A4 Duplex Print Engine for «أمر بمهمة / Ordre de Mission».
- * 100% LAN/Intranet-safe (zero external Google Fonts or CDN requests).
- * Strictly prints Page 1 (Face 1) + Page 2 (Face 2) with zero 3rd-page bleed.
+ * - 100% Offline/Intranet-safe: loads local `/fonts/sakkal-majalla-*.ttf` with `document.fonts.ready` wait.
+ * - Zero extra margins (`@page { size: A4 portrait; margin: 0mm !important; }`).
+ * - Strictly prints Page 1 (Face 1) + Page 2 (Face 2) with zero 3rd-page bleed.
  */
 export function printMissionOrderInIframe(rawOrder = {}, customTitle = "") {
   const order = normalizeMissionOrderForDocument(rawOrder);
+  const origin =
+    typeof window !== "undefined" && window.location?.origin
+      ? window.location.origin
+      : "";
   const docTitle =
     customTitle ||
     `أمر_بمهمة_${order.OrderNumber || ""}_${order.OrderYear || ""}_${order.EmployeeFullName || ""}`.replace(
@@ -53,6 +58,20 @@ export function printMissionOrderInIframe(rawOrder = {}, customTitle = "") {
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>${docTitle}</title>
   <style>
+    @font-face {
+      font-family: 'Sakkal Majalla';
+      font-style: normal;
+      font-weight: 400;
+      font-display: block;
+      src: local('Sakkal Majalla'), url('${origin}/fonts/sakkal-majalla-regular.ttf') format('truetype');
+    }
+    @font-face {
+      font-family: 'Sakkal Majalla';
+      font-style: normal;
+      font-weight: 700;
+      font-display: block;
+      src: local('Sakkal Majalla Bold'), local('SakkalMajalla-Bold'), url('${origin}/fonts/sakkal-majalla-bold.ttf') format('truetype');
+    }
     *, *::before, *::after {
       box-sizing: border-box;
       margin: 0;
@@ -62,11 +81,11 @@ export function printMissionOrderInIframe(rawOrder = {}, customTitle = "") {
     }
     html, body {
       direction: rtl;
-      background: #ffffff;
+      background: #ffffff !important;
       margin: 0 !important;
       padding: 0 !important;
       width: 210mm;
-      font-family: 'Traditional Arabic', 'Times New Roman', serif;
+      font-family: 'Sakkal Majalla', 'Traditional Arabic', 'Times New Roman', serif;
       color: #000000;
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
@@ -81,7 +100,7 @@ export function printMissionOrderInIframe(rawOrder = {}, customTitle = "") {
     }
     @page {
       size: A4 portrait;
-      margin: 0;
+      margin: 0mm !important;
     }
     @media print {
       html, body {
@@ -101,9 +120,13 @@ export function printMissionOrderInIframe(rawOrder = {}, customTitle = "") {
         margin: 0 !important;
         padding: 0 !important;
       }
+      .mo-page,
       .mission-a4-sheet {
         width: 210mm !important;
         height: 297mm !important;
+        min-width: 210mm !important;
+        min-height: 297mm !important;
+        max-width: 210mm !important;
         max-height: 297mm !important;
         margin: 0 !important;
         box-shadow: none !important;
@@ -131,10 +154,17 @@ export function printMissionOrderInIframe(rawOrder = {}, customTitle = "") {
 
     const mountPoint = iframeDoc.getElementById("mission-print-root");
     const root = createRoot(mountPoint);
-    root.render(React.createElement(MissionOrderDocument, { order, pageGap: 0, showShadow: false }));
+    root.render(
+      React.createElement(MissionOrderDocument, {
+        order,
+        pageGap: 0,
+        showShadow: false,
+        viewMode: "both",
+      })
+    );
 
     const attemptPrint = () => {
-      const sheets = iframeDoc.querySelectorAll(".mission-a4-sheet");
+      const sheets = iframeDoc.querySelectorAll(".mo-page");
       if (!sheets || sheets.length < 2) {
         setTimeout(attemptPrint, 80);
         return;
@@ -164,9 +194,16 @@ export function printMissionOrderInIframe(rawOrder = {}, customTitle = "") {
         setTimeout(cleanup, 60000);
       };
 
-      setTimeout(printNow, 150);
+      if (iframeDoc.fonts && iframeDoc.fonts.ready) {
+        Promise.race([
+          iframeDoc.fonts.ready,
+          new Promise((r) => setTimeout(r, 1200)),
+        ]).then(() => setTimeout(printNow, 100));
+      } else {
+        setTimeout(printNow, 250);
+      }
     };
 
-    setTimeout(attemptPrint, 120);
+    setTimeout(attemptPrint, 100);
   });
 }

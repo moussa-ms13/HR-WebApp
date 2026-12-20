@@ -7,14 +7,25 @@ import {
   Lock,
   ChevronDown,
   CreditCard,
+  Clock,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import MissionOrderService from '../../services/missionOrderService';
 import { refreshMissionOrders } from '../../utils/cacheManager';
 import { useToast } from '../../components/ui/Toast';
 import CascadingEmployeeSelector from '../../components/common/CascadingEmployeeSelector';
-import MissionOrderDocument from '../../components/MissionOrders/MissionOrderDocument';
+import MissionOrderPreviewPane from '../../components/MissionOrders/MissionOrderPreviewPane';
 import { printMissionOrderInIframe } from '../../components/MissionOrders/printMissionOrder';
+import {
+  extractPureTime,
+  extractPeriod,
+  periodForTime,
+  composeTimeText,
+  deriveShortPlace,
+  parseMissionNotes,
+  serializeMissionNotes,
+  TIME_PERIODS,
+} from '../../components/MissionOrders/missionOrderUtils';
 import {
   resolveEmployeeDirectorate,
   resolveEmployeeJobTitle,
@@ -31,6 +42,9 @@ export const TRANSPORT_PRESETS = [
   'قطار',
   'طائرة',
 ];
+
+const DEP_TIME_PRESETS = ['05:00', '08:00'];
+const RET_TIME_PRESETS = ['16:30', '17:00', '22:00'];
 
 const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
 const DEFAULT_ISSUER = 'المدير الجهوي للأملاك الوطنية بالشلف';
@@ -58,8 +72,10 @@ export default function MissionOrderModal({
   preSelectedEmployee = null,
 }) {
   const toast = useToast();
-  const { hasPermission } = useAuth();
-  const canPrint = hasPermission('checkBoxPrint');
+  const { user, hasPermission } = useAuth();
+  const canPrint =
+    user?.role === 'Admin' ||
+    (hasPermission('checkBoxMissionOrders') && hasPermission('checkBoxPrint'));
   const isEdit = Boolean(record?.Id);
 
   const [loading, setLoading] = useState(false);
@@ -70,6 +86,20 @@ export default function MissionOrderModal({
   const [showIdSection, setShowIdSection] = useState(false);
   const [transportChoice, setTransportChoice] = useState('سيارة إدارية');
   const [customTransport, setCustomTransport] = useState('');
+
+  // Structured time states (cleanly feeding both Page 1 "05:00 سا صباحا" and Page 2 pure "05:00")
+  const [depHHMM, setDepHHMM] = useState('');
+  const [depPeriod, setDepPeriod] = useState('صباحا');
+  const [retHHMM, setRetHHMM] = useState('');
+  const [retPeriod, setRetPeriod] = useState('مساءا');
+
+  // Page-2 Annex short overrides (auto-derived until manually edited)
+  const [annexFromTouched, setAnnexFromTouched] = useState(false);
+  const [annexToTouched, setAnnexToTouched] = useState(false);
+  const [annexShortFrom, setAnnexShortFrom] = useState('الشلف');
+  const [annexShortTo, setAnnexShortTo] = useState('');
+  const [annexCity, setAnnexCity] = useState('الشلف');
+  const [internalNote, setInternalNote] = useState('');
 
   const todayStr = getTodayIsoDate();
   const currentYear = new Date().getFullYear();
@@ -84,16 +114,13 @@ export default function MissionOrderModal({
     Destination: '',
     MissionSubject: 'مهمة إدارية',
     DepartureDate: todayStr,
-    DepartureTime: '',
     ReturnDate: todayStr,
-    ReturnTime: '',
     IdDocument: '',
     IdDocumentDate: '',
     IdDocumentPlace: '',
     SignatoryTitle: 'المدير',
     PrefillTravelGrid: false,
     IssueDate: todayStr,
-    Notes: '',
   });
 
   // Strict 3-Day Lock on IssueDate (Server flag + client clock guard)
@@ -131,8 +158,30 @@ export default function MissionOrderModal({
         setCustomTransport(savedTransport);
       }
 
+      const dTime = extractPureTime(record.DepartureTime);
+      setDepHHMM(dTime);
+      setDepPeriod(extractPeriod(record.DepartureTime, dTime));
+
+      const rTime = extractPureTime(record.ReturnTime);
+      setRetHHMM(rTime);
+      setRetPeriod(extractPeriod(record.ReturnTime, rTime) || 'مساءا');
+
+      const parsedNotes = parseMissionNotes(record.Notes);
+      setInternalNote(parsedNotes.note);
+
+      const derivedFrom = deriveShortPlace(record.DepartureLocation) || 'الشلف';
+      const derivedTo = deriveShortPlace(record.Destination);
+      setAnnexShortFrom(parsedNotes.annex.from || derivedFrom);
+      setAnnexShortTo(parsedNotes.annex.to || derivedTo);
+      setAnnexCity(parsedNotes.annex.city || 'الشلف');
+      setAnnexFromTouched(Boolean(parsedNotes.annex.from));
+      setAnnexToTouched(Boolean(parsedNotes.annex.to));
+
       const hasIdDoc = Boolean(
-        record.IdDocument || record.IdDocumentDate || record.IdDocumentPlace
+        record.IdDocument ||
+          record.IdDocumentDate ||
+          record.IdDocumentPlace ||
+          parsedNotes.note
       );
       setShowIdSection(hasIdDoc);
 
@@ -146,16 +195,13 @@ export default function MissionOrderModal({
         Destination: record.Destination || '',
         MissionSubject: record.MissionSubject || 'مهمة إدارية',
         DepartureDate: toIsoDateInput(record.DepartureDate) || todayStr,
-        DepartureTime: record.DepartureTime || '',
         ReturnDate: toIsoDateInput(record.ReturnDate) || todayStr,
-        ReturnTime: record.ReturnTime || '',
         IdDocument: record.IdDocument || '',
         IdDocumentDate: toIsoDateInput(record.IdDocumentDate) || '',
         IdDocumentPlace: record.IdDocumentPlace || '',
         SignatoryTitle: record.SignatoryTitle || 'المدير',
         PrefillTravelGrid: Boolean(record.PrefillTravelGrid),
         IssueDate: toIsoDateInput(record.IssueDate) || todayStr,
-        Notes: record.Notes || '',
       });
     } else {
       const initEmp = preSelectedEmployee || null;
@@ -164,9 +210,21 @@ export default function MissionOrderModal({
       setShowIdSection(false);
       setTransportChoice('سيارة إدارية');
       setCustomTransport('');
+      setDepHHMM('');
+      setDepPeriod('صباحا');
+      setRetHHMM('');
+      setRetPeriod('مساءا');
 
       const unitStr = initEmp ? resolveEmployeeDirectorate(initEmp) : '';
       const rankStr = initEmp ? resolveEmployeeDisplayPosition(initEmp) : '';
+      const depLoc = unitStr || DEFAULT_DEPARTURE;
+
+      setAnnexShortFrom(deriveShortPlace(depLoc) || 'الشلف');
+      setAnnexShortTo('');
+      setAnnexCity('الشلف');
+      setAnnexFromTouched(false);
+      setAnnexToTouched(false);
+      setInternalNote('');
 
       setForm({
         OrderNumber: '',
@@ -174,20 +232,17 @@ export default function MissionOrderModal({
         IssuerTitle: DEFAULT_ISSUER,
         EmployeeRankSnapshot: rankStr,
         EmployeeUnitSnapshot: unitStr,
-        DepartureLocation: unitStr || DEFAULT_DEPARTURE,
+        DepartureLocation: depLoc,
         Destination: '',
         MissionSubject: 'مهمة إدارية',
         DepartureDate: todayStr,
-        DepartureTime: '',
         ReturnDate: todayStr,
-        ReturnTime: '',
         IdDocument: '',
         IdDocumentDate: '',
         IdDocumentPlace: '',
         SignatoryTitle: 'المدير',
         PrefillTravelGrid: false,
         IssueDate: todayStr,
-        Notes: '',
       });
     }
   }, [isOpen, record, preSelectedEmployee, currentYear, todayStr]);
@@ -218,12 +273,16 @@ export default function MissionOrderModal({
     if (emp) {
       const unitStr = resolveEmployeeDirectorate(emp);
       const rankStr = resolveEmployeeDisplayPosition(emp);
+      const nextDepLoc = unitStr || DEFAULT_DEPARTURE;
       setForm((prev) => ({
         ...prev,
         EmployeeRankSnapshot: rankStr,
         EmployeeUnitSnapshot: unitStr,
-        DepartureLocation: unitStr || DEFAULT_DEPARTURE,
+        DepartureLocation: nextDepLoc,
       }));
+      if (!annexFromTouched) {
+        setAnnexShortFrom(deriveShortPlace(nextDepLoc) || 'الشلف');
+      }
     } else {
       setForm((prev) => ({
         ...prev,
@@ -235,9 +294,24 @@ export default function MissionOrderModal({
 
   const updateField = (key, val) => {
     setForm((prev) => ({ ...prev, [key]: val }));
+    if (key === 'DepartureLocation' && !annexFromTouched) {
+      setAnnexShortFrom(deriveShortPlace(val) || 'الشلف');
+    }
+    if (key === 'Destination' && !annexToTouched) {
+      setAnnexShortTo(deriveShortPlace(val));
+    }
   };
 
-  // Live preview object mirroring exact persisted/printed fields
+  const composedDepTime = composeTimeText(depHHMM, depPeriod);
+  const composedRetTime = composeTimeText(retHHMM, retPeriod);
+  const serializedNotes = serializeMissionNotes(
+    internalNote,
+    form.PrefillTravelGrid
+      ? { from: annexShortFrom, to: annexShortTo, city: annexCity }
+      : {}
+  );
+
+  // Live 1:1 WYSIWYG preview order object
   const livePreviewOrder = {
     OrderNumber: form.OrderNumber,
     OrderYear: form.OrderYear,
@@ -256,14 +330,18 @@ export default function MissionOrderModal({
     MissionSubject: form.MissionSubject,
     TransportMode: effectiveTransport || 'سيارة إدارية',
     DepartureDate: form.DepartureDate,
-    DepartureTime: form.DepartureTime,
+    DepartureTime: composedDepTime,
     ReturnDate: form.ReturnDate,
-    ReturnTime: form.ReturnTime,
+    ReturnTime: composedRetTime,
     IdDocument: form.IdDocument,
     IdDocumentDate: form.IdDocumentDate,
     IdDocumentPlace: form.IdDocumentPlace,
     SignatoryTitle: form.SignatoryTitle,
     PrefillTravelGrid: form.PrefillTravelGrid,
+    AnnexShortFrom: annexShortFrom,
+    AnnexShortTo: annexShortTo,
+    AnnexAttestationCity: annexCity,
+    Notes: serializedNotes,
     IssueDate: form.IssueDate,
   };
 
@@ -309,18 +387,17 @@ export default function MissionOrderModal({
       MissionSubject: form.MissionSubject.trim() || 'مهمة إدارية',
       TransportMode: effectiveTransport || 'سيارة إدارية',
       DepartureDate: form.DepartureDate,
-      DepartureTime: form.DepartureTime.trim() || null,
+      DepartureTime: composedDepTime || null,
       ReturnDate: form.ReturnDate,
-      ReturnTime: form.ReturnTime.trim() || null,
+      ReturnTime: composedRetTime || null,
       IdDocument: form.IdDocument.trim() || null,
       IdDocumentDate: form.IdDocumentDate || null,
       IdDocumentPlace: form.IdDocumentPlace.trim() || null,
       SignatoryTitle: form.SignatoryTitle || 'المدير',
       PrefillTravelGrid: Boolean(form.PrefillTravelGrid),
-      Notes: form.Notes.trim() || null,
+      Notes: serializedNotes,
     };
 
-    // Do NOT send altered IssueDate if locked after 3 days
     if (!isIssueDateLocked) {
       payload.IssueDate = form.IssueDate;
     }
@@ -360,7 +437,7 @@ export default function MissionOrderModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-[2px] p-2 sm:p-4"
       dir="rtl"
     >
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[1380px] h-[93vh] flex flex-col overflow-hidden border border-slate-200">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[1440px] h-[94vh] flex flex-col overflow-hidden border border-slate-200">
         {/* Slim Header: Title on Right, Close (×) on Left */}
         <div className="px-5 py-3.5 bg-white border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
           <h2 className="text-base font-bold text-slate-800 truncate">
@@ -380,391 +457,556 @@ export default function MissionOrderModal({
           </button>
         </div>
 
-        {/* Body: Split Form (Right) + Permanently Visible Live 2-Page Preview (Left) */}
+        {/* Workspace Body: Right Document-Aligned Form + Left 1:1 Scaled A4 Studio Preview */}
         <div className="flex-1 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden min-h-0">
-          {/* Right Pane: Entry Form */}
-          <div className="w-full lg:w-[47%] xl:w-[45%] border-b lg:border-b-0 lg:border-l border-slate-200 lg:overflow-y-auto p-5 space-y-4 custom-scrollbar shrink-0 lg:shrink">
+          {/* Right Pane: Streamlined 3-Section Form */}
+          <div className="w-full lg:w-[46%] xl:w-[44%] border-b lg:border-b-0 lg:border-l border-slate-200 lg:overflow-y-auto p-4 sm:p-5 space-y-4 custom-scrollbar shrink-0 lg:shrink bg-white">
             {error && (
               <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
                 {error}
               </div>
             )}
 
-            {/* 1. Cascading Employee Selector */}
-            <CascadingEmployeeSelector
-              isOpen={isOpen}
-              selectedEmployee={selectedEmployee}
-              onSelectEmployee={handleEmployeePick}
-              locked={Boolean(record || preSelectedEmployee)}
-              lockedEmployee={record?.Employee || preSelectedEmployee}
-              label="الموظف المأمور بالمهمة"
-              required={true}
-            />
-
-            {/* 2. Order Number, Year, & Issue Date (with strict 3-day lock) */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  رقم الأمر بالمهمة <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={form.OrderNumber}
-                  onChange={(e) => {
-                    setOrderNumberTouched(true);
-                    updateField('OrderNumber', e.target.value);
-                  }}
-                  placeholder="تلقائي..."
-                  className="w-full h-10 px-3 border border-slate-200 rounded-lg text-sm font-mono focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
-                />
+            {/* ── Section 1: الموظف والترقيم ── */}
+            <div className="p-3.5 rounded-xl border border-slate-200/90 bg-slate-50/40 space-y-3">
+              <div className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
+                <span className="w-5 h-5 rounded-md bg-emerald-100 text-emerald-700 inline-flex items-center justify-center text-[11px]">
+                  1
+                </span>
+                <span>الموظف والترقيم الرسمي</span>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  السنة <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="number"
-                  min={2020}
-                  max={2100}
-                  value={form.OrderYear}
-                  onChange={(e) => updateField('OrderYear', e.target.value)}
-                  className="w-full h-10 px-3 border border-slate-200 rounded-lg text-sm font-mono focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
-                />
-              </div>
+              <CascadingEmployeeSelector
+                isOpen={isOpen}
+                selectedEmployee={selectedEmployee}
+                onSelectEmployee={handleEmployeePick}
+                locked={Boolean(record || preSelectedEmployee)}
+                lockedEmployee={record?.Employee || preSelectedEmployee}
+                label="الموظف المأمور بالمهمة"
+                required={true}
+              />
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  تاريخ التحرير (حرر في) <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="date"
-                  value={form.IssueDate}
-                  disabled={isIssueDateLocked}
-                  readOnly={isIssueDateLocked}
-                  onChange={(e) => {
-                    if (!isIssueDateLocked) updateField('IssueDate', e.target.value);
-                  }}
-                  className={`w-full h-10 px-3 border rounded-lg text-sm font-mono outline-none transition-colors ${
-                    isIssueDateLocked
-                      ? 'bg-amber-50/70 border-amber-300 text-amber-900 cursor-not-allowed'
-                      : 'bg-white border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20'
-                  }`}
-                />
-              </div>
-            </div>
-
-            {isIssueDateLocked && (
-              <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
-                <Lock size={14} className="shrink-0 text-amber-600" />
-                <span>مقفل — مرّ أكثر من 3 أيام على الإنشاء (لا يمكن تعديل تاريخ تحرير الوثيقة)</span>
-              </div>
-            )}
-
-            {/* 3. Issuer & Employee Snapshot Fields */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  المنصب / الرتبة بالوثيقة
-                </label>
-                <input
-                  type="text"
-                  value={form.EmployeeRankSnapshot}
-                  onChange={(e) => updateField('EmployeeRankSnapshot', e.target.value)}
-                  placeholder="يُملأ تلقائياً من ملف الموظف..."
-                  className="w-full h-10 px-3 border border-slate-200 rounded-lg text-sm focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  التابع(ة) لـ
-                </label>
-                <input
-                  type="text"
-                  value={form.EmployeeUnitSnapshot}
-                  onChange={(e) => updateField('EmployeeUnitSnapshot', e.target.value)}
-                  placeholder="المديرية / المفتشية / المحافظة..."
-                  className="w-full h-10 px-3 border border-slate-200 rounded-lg text-sm focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
-                />
-              </div>
-            </div>
-
-            {/* 4. Departure, Destination & Subject */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  الذهاب في مهمة من <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={form.DepartureLocation}
-                  onChange={(e) => updateField('DepartureLocation', e.target.value)}
-                  className="w-full h-10 px-3 border border-slate-200 rounded-lg text-sm focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  الوجهة (إلى) <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={form.Destination}
-                  onChange={(e) => updateField('Destination', e.target.value)}
-                  placeholder="مثال: الجزائر العاصمة / ولاية غليزان..."
-                  className="w-full h-10 px-3 border border-slate-200 rounded-lg text-sm focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  الموضوع الكامل للمهمة <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={form.MissionSubject}
-                  onChange={(e) => updateField('MissionSubject', e.target.value)}
-                  placeholder="مهمة إدارية"
-                  className="w-full h-10 px-3 border border-slate-200 rounded-lg text-sm focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  وسيلة النقل <span className="text-red-500">*</span>
-                </label>
-                <select
-                  value={transportChoice}
-                  onChange={(e) => setTransportChoice(e.target.value)}
-                  className="w-full h-10 px-3 border border-slate-200 rounded-lg text-sm bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
-                >
-                  {TRANSPORT_PRESETS.map((mode) => (
-                    <option key={mode} value={mode}>
-                      {mode}
-                    </option>
-                  ))}
-                  <option value="أخرى">أخرى (تحديد يدوي)...</option>
-                </select>
-                {transportChoice === 'أخرى' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    المنصب / الرتبة بالوثيقة
+                  </label>
                   <input
                     type="text"
-                    value={customTransport}
-                    onChange={(e) => setCustomTransport(e.target.value)}
-                    placeholder="اكتب وسيلة النقل..."
-                    className="mt-2 w-full h-9 px-3 border border-slate-200 rounded-lg text-sm focus:border-emerald-500 outline-none"
+                    value={form.EmployeeRankSnapshot}
+                    onChange={(e) => updateField('EmployeeRankSnapshot', e.target.value)}
+                    placeholder="يُملأ تلقائياً من ملف الموظف..."
+                    className="w-full h-9 px-3 bg-white border border-slate-200 rounded-lg text-xs focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
                   />
-                )}
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    التابع(ة) لـ
+                  </label>
+                  <input
+                    type="text"
+                    value={form.EmployeeUnitSnapshot}
+                    onChange={(e) => updateField('EmployeeUnitSnapshot', e.target.value)}
+                    placeholder="المديرية / المفتشية / المحافظة..."
+                    className="w-full h-9 px-3 bg-white border border-slate-200 rounded-lg text-xs focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
+                  />
+                </div>
               </div>
+
+              <div className="grid grid-cols-3 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    رقم الأمر <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={form.OrderNumber}
+                    onChange={(e) => {
+                      setOrderNumberTouched(true);
+                      updateField('OrderNumber', e.target.value);
+                    }}
+                    placeholder="تلقائي..."
+                    className="w-full h-9 px-2.5 bg-white border border-slate-200 rounded-lg text-xs font-mono focus:border-emerald-500 outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    السنة <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    min={2020}
+                    max={2100}
+                    value={form.OrderYear}
+                    onChange={(e) => updateField('OrderYear', e.target.value)}
+                    className="w-full h-9 px-2.5 bg-white border border-slate-200 rounded-lg text-xs font-mono focus:border-emerald-500 outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    تاريخ التحرير (حرر في) <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="date"
+                    value={form.IssueDate}
+                    disabled={isIssueDateLocked}
+                    readOnly={isIssueDateLocked}
+                    onChange={(e) => {
+                      if (!isIssueDateLocked) updateField('IssueDate', e.target.value);
+                    }}
+                    className={`w-full h-9 px-2 border rounded-lg text-xs font-mono outline-none transition-colors ${
+                      isIssueDateLocked
+                        ? 'bg-amber-50 border-amber-300 text-amber-900 cursor-not-allowed'
+                        : 'bg-white border-slate-200 focus:border-emerald-500'
+                    }`}
+                  />
+                </div>
+              </div>
+
+              {isIssueDateLocked && (
+                <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
+                  <Lock size={13} className="shrink-0 text-amber-600" />
+                  <span>مقفل — مرّ أكثر من 3 أيام على الإنشاء</span>
+                </div>
+              )}
             </div>
 
-            {/* 5. Dates & Optional Times */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-2 p-3 rounded-xl bg-slate-50/80 border border-slate-200/80">
-                <label className="block text-xs font-semibold text-slate-700">
-                  تاريخ وتوقيت الذهاب <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="date"
-                  value={form.DepartureDate}
-                  onChange={(e) => {
-                    const nextDep = e.target.value;
-                    setForm((prev) => ({
-                      ...prev,
-                      DepartureDate: nextDep,
-                      ReturnDate:
-                        prev.ReturnDate && prev.ReturnDate < nextDep ? nextDep : prev.ReturnDate,
-                    }));
-                  }}
-                  className="w-full h-9 px-3 bg-white border border-slate-200 rounded-lg text-sm font-mono focus:border-emerald-500 outline-none"
-                />
-                <input
-                  type="text"
-                  value={form.DepartureTime}
-                  onChange={(e) => updateField('DepartureTime', e.target.value)}
-                  placeholder="التوقيت (اختياري — مثال: 08:00 سا صباحا)"
-                  className="w-full h-9 px-3 bg-white border border-slate-200 rounded-lg text-xs focus:border-emerald-500 outline-none"
-                />
+            {/* ── Section 2: بيانات الأمر بالمهمة (الوجه الأول) ── */}
+            <div className="p-3.5 rounded-xl border border-slate-200/90 bg-white space-y-3">
+              <div className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
+                <span className="w-5 h-5 rounded-md bg-emerald-100 text-emerald-700 inline-flex items-center justify-center text-[11px]">
+                  2
+                </span>
+                <span>بيانات الأمر بالمهمة (الوجه الأول)</span>
               </div>
 
-              <div className="space-y-2 p-3 rounded-xl bg-slate-50/80 border border-slate-200/80">
-                <label className="block text-xs font-semibold text-slate-700">
-                  تاريخ وتوقيت الرجوع <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="date"
-                  min={form.DepartureDate || undefined}
-                  value={form.ReturnDate}
-                  onChange={(e) => updateField('ReturnDate', e.target.value)}
-                  className="w-full h-9 px-3 bg-white border border-slate-200 rounded-lg text-sm font-mono focus:border-emerald-500 outline-none"
-                />
-                <input
-                  type="text"
-                  value={form.ReturnTime}
-                  onChange={(e) => updateField('ReturnTime', e.target.value)}
-                  placeholder="التوقيت (اختياري — مثال: 17:00 سا مساءا)"
-                  className="w-full h-9 px-3 bg-white border border-slate-200 rounded-lg text-xs focus:border-emerald-500 outline-none"
-                />
-              </div>
-            </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    الذهاب من <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={form.DepartureLocation}
+                    onChange={(e) => updateField('DepartureLocation', e.target.value)}
+                    className="w-full h-9 px-3 border border-slate-200 rounded-lg text-xs focus:border-emerald-500 outline-none"
+                  />
+                </div>
 
-            {/* 6. Signatory, Issuer & Page 2 Travel Grid Prefill */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  صفة الآمر بالمهمة (أعلى الوثيقة)
-                </label>
-                <input
-                  type="text"
-                  value={form.IssuerTitle}
-                  onChange={(e) => updateField('IssuerTitle', e.target.value)}
-                  className="w-full h-10 px-3 border border-slate-200 rounded-lg text-sm focus:border-emerald-500 outline-none"
-                />
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    الوجهة (إلى) <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={form.Destination}
+                    onChange={(e) => updateField('Destination', e.target.value)}
+                    placeholder="مثال: ولاية الجزائر / الجزائر العاصمة..."
+                    className="w-full h-9 px-3 border border-slate-200 rounded-lg text-xs focus:border-emerald-500 outline-none"
+                  />
+                </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  الموقّع أسفل الوثيقة
-                </label>
-                <div className="grid grid-cols-2 gap-2 h-10">
-                  {['المدير', 'المدير الفرعي'].map((sig) => (
-                    <button
-                      key={sig}
-                      type="button"
-                      onClick={() => updateField('SignatoryTitle', sig)}
-                      className={`rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
-                        form.SignatoryTitle === sig
-                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                      }`}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    الموضوع الكامل للمهمة <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={form.MissionSubject}
+                    onChange={(e) => updateField('MissionSubject', e.target.value)}
+                    placeholder="مهمة إدارية"
+                    className="w-full h-9 px-3 border border-slate-200 rounded-lg text-xs focus:border-emerald-500 outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    وسيلة النقل <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={transportChoice}
+                    onChange={(e) => setTransportChoice(e.target.value)}
+                    className="w-full h-9 px-3 border border-slate-200 rounded-lg text-xs bg-white focus:border-emerald-500 outline-none"
+                  >
+                    {TRANSPORT_PRESETS.map((mode) => (
+                      <option key={mode} value={mode}>
+                        {mode}
+                      </option>
+                    ))}
+                    <option value="أخرى">أخرى (تحديد يدوي)...</option>
+                  </select>
+                  {transportChoice === 'أخرى' && (
+                    <input
+                      type="text"
+                      value={customTransport}
+                      onChange={(e) => setCustomTransport(e.target.value)}
+                      placeholder="اكتب وسيلة النقل..."
+                      className="mt-2 w-full h-8 px-3 border border-slate-200 rounded-lg text-xs focus:border-emerald-500 outline-none"
+                    />
+                  )}
+                </div>
+              </div>
+
+              {/* Structured Departure & Return Date + Time Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {/* Departure Date + Time */}
+                <div className="p-2.5 rounded-xl bg-slate-50/90 border border-slate-200/80 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-bold text-slate-700">
+                      تاريخ الذهاب <span className="text-red-500">*</span>
+                    </label>
+                    <div className="flex items-center gap-1">
+                      {DEP_TIME_PRESETS.map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => {
+                            setDepHHMM(preset);
+                            setDepPeriod('صباحا');
+                          }}
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold border transition-colors cursor-pointer ${
+                            depHHMM === preset
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                      {depHHMM && (
+                        <button
+                          type="button"
+                          onClick={() => setDepHHMM('')}
+                          className="px-1.5 py-0.5 rounded text-[10px] text-slate-400 hover:text-red-600 cursor-pointer"
+                          title="مسح التوقيت"
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <input
+                    type="date"
+                    value={form.DepartureDate}
+                    onChange={(e) => {
+                      const nextDep = e.target.value;
+                      setForm((prev) => ({
+                        ...prev,
+                        DepartureDate: nextDep,
+                        ReturnDate:
+                          prev.ReturnDate && prev.ReturnDate < nextDep
+                            ? nextDep
+                            : prev.ReturnDate,
+                      }));
+                    }}
+                    className="w-full h-8 px-2.5 bg-white border border-slate-200 rounded-lg text-xs font-mono focus:border-emerald-500 outline-none"
+                  />
+
+                  <div className="flex items-center gap-1.5">
+                    <div className="relative flex-1">
+                      <input
+                        type="time"
+                        value={depHHMM}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setDepHHMM(v);
+                          if (v) setDepPeriod(periodForTime(v));
+                        }}
+                        className="w-full h-8 px-2 bg-white border border-slate-200 rounded-lg text-xs font-mono focus:border-emerald-500 outline-none"
+                      />
+                    </div>
+                    <select
+                      value={depPeriod}
+                      disabled={!depHHMM}
+                      onChange={(e) => setDepPeriod(e.target.value)}
+                      className="h-8 px-2 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 disabled:opacity-50 outline-none"
                     >
-                      {sig}
-                    </button>
-                  ))}
+                      {TIME_PERIODS.map((p) => (
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Return Date + Time */}
+                <div className="p-2.5 rounded-xl bg-slate-50/90 border border-slate-200/80 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-bold text-slate-700">
+                      تاريخ الرجوع <span className="text-red-500">*</span>
+                    </label>
+                    <div className="flex items-center gap-1">
+                      {RET_TIME_PRESETS.map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => {
+                            setRetHHMM(preset);
+                            setRetPeriod('مساءا');
+                          }}
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold border transition-colors cursor-pointer ${
+                            retHHMM === preset
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                      {retHHMM && (
+                        <button
+                          type="button"
+                          onClick={() => setRetHHMM('')}
+                          className="px-1.5 py-0.5 rounded text-[10px] text-slate-400 hover:text-red-600 cursor-pointer"
+                          title="مسح التوقيت"
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <input
+                    type="date"
+                    min={form.DepartureDate || undefined}
+                    value={form.ReturnDate}
+                    onChange={(e) => updateField('ReturnDate', e.target.value)}
+                    className="w-full h-8 px-2.5 bg-white border border-slate-200 rounded-lg text-xs font-mono focus:border-emerald-500 outline-none"
+                  />
+
+                  <div className="flex items-center gap-1.5">
+                    <div className="relative flex-1">
+                      <input
+                        type="time"
+                        value={retHHMM}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setRetHHMM(v);
+                          if (v) setRetPeriod(periodForTime(v));
+                        }}
+                        className="w-full h-8 px-2 bg-white border border-slate-200 rounded-lg text-xs font-mono focus:border-emerald-500 outline-none"
+                      />
+                    </div>
+                    <select
+                      value={retPeriod}
+                      disabled={!retHHMM}
+                      onChange={(e) => setRetPeriod(e.target.value)}
+                      className="h-8 px-2 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 disabled:opacity-50 outline-none"
+                    >
+                      {TIME_PERIODS.map((p) => (
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {(composedDepTime || composedRetTime) && (
+                <div className="flex items-center gap-2 text-[11px] text-slate-500 px-1">
+                  <Clock size={12} className="text-emerald-600 shrink-0" />
+                  <span>
+                    الصيغة المطبوعة: {composedDepTime ? `الذهاب (${composedDepTime})` : ''}
+                    {composedDepTime && composedRetTime ? ' • ' : ''}
+                    {composedRetTime ? `الرجوع (${composedRetTime})` : ''}
+                  </span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    صفة الآمر بالمهمة (إن السيد/ة)
+                  </label>
+                  <input
+                    type="text"
+                    value={form.IssuerTitle}
+                    onChange={(e) => updateField('IssuerTitle', e.target.value)}
+                    className="w-full h-9 px-3 border border-slate-200 rounded-lg text-xs focus:border-emerald-500 outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    الموقّع أسفل الوثيقة
+                  </label>
+                  <div className="grid grid-cols-2 gap-2 h-9">
+                    {['المدير', 'المدير الفرعي'].map((sig) => (
+                      <button
+                        key={sig}
+                        type="button"
+                        onClick={() => updateField('SignatoryTitle', sig)}
+                        className={`rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                          form.SignatoryTitle === sig
+                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        {sig}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
             </div>
 
-            <label className="flex items-center gap-2.5 p-3 rounded-xl bg-emerald-50/50 border border-emerald-200/80 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={form.PrefillTravelGrid}
-                onChange={(e) => updateField('PrefillTravelGrid', e.target.checked)}
-                className="w-4 h-4 accent-emerald-600 rounded cursor-pointer"
-              />
-              <span className="text-xs font-semibold text-slate-700">
-                تعبئة السطر الأول من جدول «تنفيذ التنقل» تلقائياً في الصفحة الثانية (الملحق)
-              </span>
-            </label>
-
-            {/* 7. Collapsible Identity Document Section */}
-            <div className="border border-slate-200 rounded-xl overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setShowIdSection((v) => !v)}
-                className="w-full px-3.5 py-2.5 bg-slate-50 hover:bg-slate-100/80 flex items-center justify-between text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
-              >
-                <span className="flex items-center gap-2">
-                  <CreditCard size={14} className="text-slate-500" />
-                  بيانات وثيقة الهوية وملاحظات إضافية (اختياري — تُترك منقطة إن لم تُملأ)
+            {/* ── Section 3: الملحق الخلفي (الصفحة 2) ووثيقة الهوية ── */}
+            <div className="p-3.5 rounded-xl border border-slate-200/90 bg-slate-50/40 space-y-3">
+              <div className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
+                <span className="w-5 h-5 rounded-md bg-emerald-100 text-emerald-700 inline-flex items-center justify-center text-[11px]">
+                  3
                 </span>
-                <ChevronDown
-                  size={15}
-                  className={`transition-transform ${showIdSection ? 'rotate-180' : ''}`}
-                />
-              </button>
+                <span>الملحق الخلفي (الصفحة 2) ووثيقة الهوية</span>
+              </div>
 
-              {showIdSection && (
-                <div className="p-3.5 space-y-3 bg-white border-t border-slate-200">
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                        نوع ورقم وثيقة الهوية
-                      </label>
-                      <input
-                        type="text"
-                        value={form.IdDocument}
-                        onChange={(e) => updateField('IdDocument', e.target.value)}
-                        placeholder="مثال: ب.ت.و 102938..."
-                        className="w-full h-9 px-2.5 border border-slate-200 rounded-lg text-xs outline-none focus:border-emerald-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                        المسلمة في (تاريخ)
-                      </label>
-                      <input
-                        type="date"
-                        value={form.IdDocumentDate}
-                        onChange={(e) => updateField('IdDocumentDate', e.target.value)}
-                        className="w-full h-9 px-2.5 border border-slate-200 rounded-lg text-xs font-mono outline-none focus:border-emerald-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                        بـ (مكان الإصدار)
-                      </label>
-                      <input
-                        type="text"
-                        value={form.IdDocumentPlace}
-                        onChange={(e) => updateField('IdDocumentPlace', e.target.value)}
-                        placeholder="مثال: الشلف"
-                        className="w-full h-9 px-2.5 border border-slate-200 rounded-lg text-xs outline-none focus:border-emerald-500"
-                      />
-                    </div>
+              <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/90 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={form.PrefillTravelGrid}
+                  onChange={(e) => updateField('PrefillTravelGrid', e.target.checked)}
+                  className="w-4 h-4 accent-emerald-600 rounded cursor-pointer"
+                />
+                <span className="text-xs font-semibold text-slate-800">
+                  تعبئة بيانات الملحق (جدول تنفيذ التنقل والإشهاد) تلقائياً
+                </span>
+              </label>
+
+              {form.PrefillTravelGrid && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-3 rounded-xl bg-white border border-emerald-200/80">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      من (مختصر للجدول)
+                    </label>
+                    <input
+                      type="text"
+                      value={annexShortFrom}
+                      onChange={(e) => {
+                        setAnnexFromTouched(true);
+                        setAnnexShortFrom(e.target.value);
+                      }}
+                      placeholder="الشلف"
+                      className="w-full h-8 px-2.5 border border-slate-200 rounded-lg text-xs focus:border-emerald-500 outline-none"
+                    />
                   </div>
 
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      ملاحظات داخلية في السجل (لا تُطبع على الوثيقة)
+                      إلى (مختصر للجدول)
                     </label>
                     <input
                       type="text"
-                      value={form.Notes}
-                      onChange={(e) => updateField('Notes', e.target.value)}
-                      placeholder="ملاحظة اختيارية..."
-                      className="w-full h-9 px-2.5 border border-slate-200 rounded-lg text-xs outline-none focus:border-emerald-500"
+                      value={annexShortTo}
+                      onChange={(e) => {
+                        setAnnexToTouched(true);
+                        setAnnexShortTo(e.target.value);
+                      }}
+                      placeholder="الجزائر"
+                      className="w-full h-8 px-2.5 border border-slate-200 rounded-lg text-xs focus:border-emerald-500 outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      مكان الإشهاد (بـ)
+                    </label>
+                    <input
+                      type="text"
+                      value={annexCity}
+                      onChange={(e) => setAnnexCity(e.target.value)}
+                      placeholder="الشلف"
+                      className="w-full h-8 px-2.5 border border-slate-200 rounded-lg text-xs focus:border-emerald-500 outline-none"
                     />
                   </div>
                 </div>
               )}
-            </div>
-          </div>
 
-          {/* Left Pane: Always-Visible Live 2-Page A4 Preview Starting Cleanly From Top */}
-          <div className="flex flex-1 flex-col items-center justify-start bg-slate-100/90 lg:overflow-y-auto overflow-x-hidden pt-4 pb-6 px-4 custom-scrollbar min-w-0">
-            <div
-              dir="ltr"
-              style={{
-                width: 'calc(210mm * 0.62)',
-                height: 'calc((297mm * 2 + 24px) * 0.62)',
-                position: 'relative',
-                flexShrink: 0,
-              }}
-            >
-              <div
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  width: '210mm',
-                  transform: 'scale(0.62)',
-                  transformOrigin: 'top left',
-                }}
-              >
-                <MissionOrderDocument
-                  order={livePreviewOrder}
-                  pageGap="24px"
-                  showShadow={true}
-                />
+              {/* Collapsible Identity Document Card */}
+              <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
+                <button
+                  type="button"
+                  onClick={() => setShowIdSection((v) => !v)}
+                  className="w-full px-3 py-2.5 bg-white hover:bg-slate-50 flex items-center justify-between text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <CreditCard size={14} className="text-slate-500" />
+                    بيانات وثيقة الهوية وملاحظات داخلية (اختياري)
+                  </span>
+                  <ChevronDown
+                    size={15}
+                    className={`transition-transform ${showIdSection ? 'rotate-180' : ''}`}
+                  />
+                </button>
+
+                {showIdSection && (
+                  <div className="p-3 space-y-2.5 bg-slate-50/50 border-t border-slate-200">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          نوع/رقم الوثيقة
+                        </label>
+                        <input
+                          type="text"
+                          value={form.IdDocument}
+                          onChange={(e) => updateField('IdDocument', e.target.value)}
+                          placeholder="تُترك منقطة إن فرغت"
+                          className="w-full h-8 px-2.5 bg-white border border-slate-200 rounded-lg text-xs outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          المسلمة في
+                        </label>
+                        <input
+                          type="date"
+                          value={form.IdDocumentDate}
+                          onChange={(e) => updateField('IdDocumentDate', e.target.value)}
+                          className="w-full h-8 px-2 bg-white border border-slate-200 rounded-lg text-xs font-mono outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          بـ (مكان الإصدار)
+                        </label>
+                        <input
+                          type="text"
+                          value={form.IdDocumentPlace}
+                          onChange={(e) => updateField('IdDocumentPlace', e.target.value)}
+                          placeholder="مثال: الشلف"
+                          className="w-full h-8 px-2.5 bg-white border border-slate-200 rounded-lg text-xs outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        ملاحظة داخلية في السجل (لا تُطبع على الوثيقة)
+                      </label>
+                      <input
+                        type="text"
+                        value={internalNote}
+                        onChange={(e) => setInternalNote(e.target.value)}
+                        placeholder="ملاحظة اختيارية..."
+                        className="w-full h-8 px-2.5 bg-white border border-slate-200 rounded-lg text-xs outline-none focus:border-emerald-500"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </div>
+
+          {/* Left Pane: True 1:1 ResizeObserver Scaled A4 Studio Preview */}
+          <MissionOrderPreviewPane order={livePreviewOrder} />
         </div>
 
-        {/* Footer Actions */}
+        {/* Sticky Bottom Action Bar */}
         <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <button
             type="button"

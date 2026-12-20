@@ -54,6 +54,24 @@
 }
 
 /* ═══════════════════════════════════════════════════
+   Sakkal Majalla — Self-hosted for «أمر بمهمة» official template
+   ═══════════════════════════════════════════════════ */
+@font-face {
+  font-family: 'Sakkal Majalla';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: local('Sakkal Majalla'), url('/fonts/sakkal-majalla-regular.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Sakkal Majalla';
+  font-style: normal;
+  font-weight: 700;
+  font-display: block;
+  src: local('Sakkal Majalla Bold'), local('SakkalMajalla-Bold'), url('/fonts/sakkal-majalla-bold.ttf') format('truetype');
+}
+
+/* ═══════════════════════════════════════════════════
    Override Tailwind v4 --font-sans so `font-sans`
    class resolves to Cairo everywhere
    ═══════════════════════════════════════════════════ */

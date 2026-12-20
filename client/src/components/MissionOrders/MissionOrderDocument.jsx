@@ -1,29 +1,40 @@
 import React from "react";
 import DocumentQrBadge from "../OfficialDocuments/DocumentQrBadge";
 import { formatOfficialDateYMD } from "../OfficialDocuments/officialDocumentUtils";
+import {
+  extractPureTime,
+  deriveShortPlace,
+  parseMissionNotes,
+} from "./missionOrderUtils";
 
 /**
  * MissionOrderDocument — «أمر بمهمة / Ordre de Mission»
- * Pixel-faithful 2-page A4 duplex document:
- *   Page 1 (الوجه الأول): the mission order itself.
- *   Page 2 (الوجه الثاني): «ملحق (تابع)» visas / advance / travel execution grid / attestations.
- * Pure #000 ink, RTL, print-color-adjust exact. Each sheet is exactly 210mm × 297mm.
+ * 100% Word-faithful 2-page A4 duplex template:
+ *   - Offline local font: 'Sakkal Majalla' (15pt Bold static labels, 15pt Regular filled values)
+ *   - Exact A4 geometry: 210mm × 297mm, Page 1 padding 13mm 10mm 10mm 10mm, Page 2 padding 10mm
+ *   - Page 1: Zero-stroke corner Algerian flag ribbon, QR verification badge, baseline dotted lines,
+ *     and bold static «في أداء مهمته(ها)» separated cleanly from regular employee name.
+ *   - Page 2: «ملحق (تابع)» full-height bordered frame, exact 10-column proportions from Word XML,
+ *     vertical bottom-to-top rotated dates (btLr), horizontal pure HH:MM times, attestations & footnotes.
  */
 
 const INK = "#000000";
-const ARABIC_FONT = "'Traditional Arabic', 'Amiri', 'Times New Roman', serif";
-const LATIN_SERIF = "'Times New Roman', Times, Georgia, serif";
-const DOTS = "..............................";
+const DOC_FONT = "'Sakkal Majalla', 'Traditional Arabic', 'Times New Roman', serif";
+const CONDENSED_SERIF = "'Times New Roman', Georgia, serif";
 
-const sheetStyle = {
+const basePageStyle = {
   position: "relative",
   width: "210mm",
   height: "297mm",
+  minWidth: "210mm",
+  minHeight: "297mm",
+  maxWidth: "210mm",
+  maxHeight: "297mm",
   boxSizing: "border-box",
   overflow: "hidden",
   background: "#ffffff",
   color: INK,
-  fontFamily: ARABIC_FONT,
+  fontFamily: DOC_FONT,
   direction: "rtl",
   WebkitPrintColorAdjust: "exact",
   printColorAdjust: "exact",
@@ -31,50 +42,92 @@ const sheetStyle = {
   flexDirection: "column",
 };
 
-/** LTR-isolated token (dates, numbers, codes) with no bidi collisions. */
-const Ltr = ({ children, bold = false }) => (
+/** LTR-isolated inline token (dates, numbers, HH:MM) preventing RTL bidi flips. */
+const Ltr = ({ children, weight = 400 }) => (
   <span
     dir="ltr"
-    style={{ unicodeBidi: "isolate", whiteSpace: "nowrap", display: "inline", fontWeight: bold ? 700 : "inherit" }}
+    style={{
+      unicodeBidi: "isolate",
+      whiteSpace: "nowrap",
+      display: "inline",
+      fontWeight: weight,
+    }}
   >
     {children}
   </span>
 );
 
-const ymd = (value) => {
-  const out = formatOfficialDateYMD(value, "");
-  return out || "";
-};
+const ymd = (value) => formatOfficialDateYMD(value, "") || "";
 
-/** Label (bold) + dotted underlined value that stretches to fill the row. */
-const FieldLine = ({ label, children, minWidth = 0 }) => (
-  <div style={{ display: "flex", alignItems: "flex-end", gap: "6px", flex: 1, minWidth }}>
-    <span style={{ fontWeight: 700, whiteSpace: "nowrap" }}>{label}</span>
-    <span
-      style={{
-        flex: 1,
-        borderBottom: `1px dotted ${INK}`,
-        textAlign: "center",
-        paddingBottom: "1px",
-        minHeight: "1.4em",
-        lineHeight: 1.35,
-      }}
-    >
-      {children}
-    </span>
+/**
+ * Fine baseline-aligned dotted fill span:
+ * Dynamic values always render in Sakkal Majalla Regular (font-weight: 400), pure #000000,
+ * sitting naturally on a crisp 1px black dotted underline.
+ */
+const DottedFill = ({
+  children,
+  flex = 1,
+  align = "center",
+  minWidth = "14mm",
+  paddingX = "4px",
+}) => (
+  <span
+    style={{
+      flex,
+      minWidth,
+      borderBottom: `1px dotted ${INK}`,
+      textAlign: align,
+      fontWeight: 400,
+      fontSize: "15pt",
+      lineHeight: 1.08,
+      padding: `0 ${paddingX} 1px ${paddingX}`,
+      color: INK,
+      minHeight: "1.08em",
+      whiteSpace: "nowrap",
+      overflow: "hidden",
+      textOverflow: "clip",
+    }}
+  >
+    {children}
+  </span>
+);
+
+const StaticLabel = ({ children }) => (
+  <span
+    style={{
+      fontWeight: 700,
+      fontSize: "15pt",
+      lineHeight: 1.15,
+      whiteSpace: "nowrap",
+      color: INK,
+    }}
+  >
+    {children}
+  </span>
+);
+
+const Page1Row = ({ children, gap = "6px" }) => (
+  <div
+    style={{
+      display: "flex",
+      alignItems: "baseline",
+      width: "100%",
+      gap,
+    }}
+  >
+    {children}
   </div>
 );
 
-const Row = ({ children, style }) => (
-  <div style={{ display: "flex", alignItems: "flex-end", gap: "14px", ...style }}>{children}</div>
-);
-
-/** Corner diagonal Algerian flag ribbon (Red inner / White middle / Green outer) pinned to top-right corner of Page 1 — strictly zero strokes/borders. */
+/**
+ * Top-right diagonal Algerian flag ribbon — flush at top: 0; right: 0;
+ * Solid #D21034 (Red inner), #FFFFFF (White middle), #006233 (Green outer) with ZERO strokes/borders.
+ */
 const FlagRibbon = () => (
   <svg
     className="mission-flag-ribbon"
-    width="42mm"
-    height="42mm"
+    width="40mm"
+    height="40mm"
     viewBox="0 0 100 100"
     preserveAspectRatio="none"
     stroke="none"
@@ -83,7 +136,7 @@ const FlagRibbon = () => (
       position: "absolute",
       top: 0,
       right: 0,
-      zIndex: 0,
+      zIndex: 2,
       pointerEvents: "none",
       stroke: "none",
       strokeWidth: 0,
@@ -132,19 +185,20 @@ export function buildMissionOrderQrPayload(order = {}) {
 }
 
 function PageOne({ order }) {
-  const name = order.EmployeeFullName || "";
+  const name = String(order.EmployeeFullName || "").trim();
   const depDate = ymd(order.DepartureDate);
   const retDate = ymd(order.ReturnDate);
   const issueDate = ymd(order.IssueDate);
   const idDate = ymd(order.IdDocumentDate);
+  const depTime = String(order.DepartureTime || "").trim();
+  const retTime = String(order.ReturnTime || "").trim();
 
   return (
     <div
-      className="mission-a4-sheet mission-page-1"
+      className="mo-page mission-a4-sheet mission-page-1"
       style={{
-        ...sheetStyle,
-        padding: "12mm 17mm 14mm 17mm",
-        fontSize: "13.5pt",
+        ...basePageStyle,
+        padding: "13mm 10mm 10mm 10mm",
         pageBreakAfter: "always",
         breakAfter: "page",
         pageBreakInside: "avoid",
@@ -153,302 +207,793 @@ function PageOne({ order }) {
     >
       <FlagRibbon />
 
-      {/* Republic header */}
+      {/* Top Center Republic Header */}
       <div style={{ textAlign: "center", position: "relative", zIndex: 1 }}>
-        <div style={{ fontWeight: 700, fontSize: "15pt", lineHeight: 1.5 }}>الجمهورية الجزائرية الديمقراطية الشعبية</div>
+        <div style={{ fontWeight: 700, fontSize: "18pt", lineHeight: 1.15 }}>
+          الجمهورية الجزائرية الديمقراطية الشعبية
+        </div>
         <div
           dir="ltr"
-          style={{ fontFamily: LATIN_SERIF, fontSize: "11.5pt", textDecoration: "underline", textUnderlineOffset: "2px", lineHeight: 1.6 }}
+          style={{
+            fontFamily: DOC_FONT,
+            fontWeight: 400,
+            fontSize: "15pt",
+            lineHeight: 1.2,
+            textDecoration: "underline",
+            textUnderlineOffset: "3px",
+            marginTop: "0.5mm",
+          }}
         >
           République Algérienne Démocratique et Populaire
         </div>
       </div>
 
-      {/* Ministry hierarchy (right) + QR (left) */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginTop: "5mm", position: "relative", zIndex: 1 }}>
-        <div style={{ fontWeight: 700, fontSize: "12.5pt", lineHeight: 1.75 }}>
-          <div>وزارة المالية</div>
-          <div>المديرية العامة للأملاك الوطنية</div>
+      {/* Right Ministry Hierarchy + Left QR Verification Badge */}
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "flex-start",
+          marginTop: "4mm",
+          position: "relative",
+          zIndex: 1,
+        }}
+      >
+        <div
+          style={{
+            fontWeight: 700,
+            fontSize: "15pt",
+            lineHeight: 1.35,
+            paddingRight: "3mm",
+          }}
+        >
+          <div style={{ paddingRight: "10mm" }}>وزارة المالية</div>
+          <div style={{ paddingRight: "3mm" }}>المديرية العامة للأملاك الوطنية</div>
           <div>المديرية الجهوية للأملاك الوطنية بالشلف</div>
-          <div>
-            الرقم:{" "}
-            <Ltr bold>{order.OrderNumber || "........"}</Ltr>
-            {" "}/م.ج.أ.و.ش/{" "}
-            <Ltr bold>{order.OrderYear || "......"}</Ltr>
+          <div style={{ display: "flex", alignItems: "baseline", gap: "3px" }}>
+            <span style={{ fontWeight: 700 }}>الرقم:</span>
+            <span
+              style={{
+                display: "inline-block",
+                minWidth: "22mm",
+                borderBottom: `1px dotted ${INK}`,
+                textAlign: "center",
+                fontWeight: 400,
+                lineHeight: 1.05,
+                padding: "0 4px",
+              }}
+            >
+              {order.OrderNumber ? <Ltr weight={400}>{order.OrderNumber}</Ltr> : ""}
+            </span>
+            <span style={{ fontWeight: 700 }}>/م.ج.أ.و.ش/</span>
+            <span style={{ fontWeight: 400 }}>
+              <Ltr weight={400}>{order.OrderYear || ""}</Ltr>
+            </span>
           </div>
         </div>
-        <DocumentQrBadge payload={buildMissionOrderQrPayload(order)} referenceCode={order.VerificationCode || ""} size={80} />
+
+        <div style={{ paddingLeft: "2mm" }}>
+          <DocumentQrBadge
+            payload={buildMissionOrderQrPayload(order)}
+            referenceCode={order.VerificationCode || ""}
+            size={82}
+          />
+        </div>
       </div>
 
-      {/* Title */}
-      <div style={{ textAlign: "center", marginTop: "5mm", marginBottom: "8mm" }}>
-        <div style={{ fontWeight: 700, fontSize: "32pt", lineHeight: 1.15, letterSpacing: 0 }}>أمـــر بمهـمـــة</div>
+      {/* Main Centered Title */}
+      <div style={{ textAlign: "center", marginTop: "4.5mm", marginBottom: "7.5mm" }}>
+        <div
+          style={{
+            fontWeight: 700,
+            fontSize: "29pt",
+            lineHeight: 1.05,
+            letterSpacing: 0,
+          }}
+        >
+          أمــــــر بمهـمــــــة
+        </div>
         <div
           dir="ltr"
           style={{
             display: "inline-block",
-            fontFamily: LATIN_SERIF,
+            fontFamily: CONDENSED_SERIF,
             fontWeight: 700,
-            fontSize: "23pt",
-            lineHeight: 1.2,
-            borderBottom: `2.5px solid ${INK}`,
+            fontSize: "24.5pt",
+            lineHeight: 1.1,
+            letterSpacing: "-0.6px",
+            borderBottom: `2px solid ${INK}`,
             paddingBottom: "1px",
+            marginTop: "0.5mm",
           }}
         >
           Ordre de Mission
         </div>
       </div>
 
-      {/* Body */}
-      <div style={{ display: "flex", flexDirection: "column", gap: "6.2mm" }}>
-        <Row><FieldLine label="إن السيد(ة):">{order.IssuerTitle}</FieldLine></Row>
-        <Row><FieldLine label="يأمر السيد(ة):">{name}</FieldLine></Row>
-        <Row>
-          <FieldLine label="المنصب:">{order.EmployeeRankSnapshot}</FieldLine>
-          <FieldLine label="التابع (ة):">{order.EmployeeUnitSnapshot}</FieldLine>
-        </Row>
-        <Row>
-          <FieldLine label="بالذهاب في مهمة من:">{order.DepartureLocation}</FieldLine>
-          <FieldLine label="إلى:">{order.Destination}</FieldLine>
-        </Row>
-        <Row><FieldLine label="الموضوع الكامل للمهمة:">{order.MissionSubject}</FieldLine></Row>
-        <Row><FieldLine label="وسائل النقل:">{order.TransportMode}</FieldLine></Row>
-        <Row>
-          <FieldLine label="تاريخ الذهاب:">
-            {depDate ? <Ltr>{depDate}</Ltr> : ""}
-            {order.DepartureTime ? <>{"   "}<span style={{ marginRight: "10mm" }}>{order.DepartureTime}</span></> : null}
-          </FieldLine>
-        </Row>
-        <Row>
-          <FieldLine label="تاريخ الرجوع:">
-            {retDate ? <Ltr>{retDate}</Ltr> : ""}
-            {order.ReturnTime ? <>{"   "}<span style={{ marginRight: "10mm" }}>{order.ReturnTime}</span></> : null}
-          </FieldLine>
-        </Row>
-        <Row>
-          <FieldLine label="يرجى من السلطات المدنية والعسكرية أن تسهل للسيد (ة):">
-            {name ? `${name} في أداء مهمته(ها)` : ""}
-          </FieldLine>
-        </Row>
-        <Row>
-          <FieldLine label="وثيقة الهوية:">{order.IdDocument || ""}</FieldLine>
-          <FieldLine label="المسلمة في:">{idDate ? <Ltr>{idDate}</Ltr> : ""}</FieldLine>
-          <FieldLine label="بـ:">{order.IdDocumentPlace || ""}</FieldLine>
-        </Row>
+      {/* Page 1 Form Rows (15pt Bold Labels + 15pt Regular Values on Fine Baseline Dots) */}
+      <div style={{ display: "flex", flexDirection: "column", gap: "5.4mm" }}>
+        {/* 1. إن السيد(ة) */}
+        <Page1Row>
+          <StaticLabel>إن السيد(ة):</StaticLabel>
+          <DottedFill>{order.IssuerTitle || ""}</DottedFill>
+        </Page1Row>
+
+        {/* 2. يأمر السيد(ة) */}
+        <Page1Row>
+          <StaticLabel>يأمر السيد(ة):</StaticLabel>
+          <DottedFill>{name}</DottedFill>
+        </Page1Row>
+
+        {/* 3. المنصب + التابع(ة) */}
+        <Page1Row gap="8px">
+          <StaticLabel>المنصب:</StaticLabel>
+          <DottedFill flex={1.05}>{order.EmployeeRankSnapshot || ""}</DottedFill>
+          <StaticLabel>التابع (ة):</StaticLabel>
+          <DottedFill flex={1.15}>{order.EmployeeUnitSnapshot || ""}</DottedFill>
+        </Page1Row>
+
+        {/* 4. بالذهاب في مهمة من + إلى */}
+        <Page1Row gap="8px">
+          <StaticLabel>بالذهاب في مهمة من:</StaticLabel>
+          <DottedFill flex={1.1}>{order.DepartureLocation || ""}</DottedFill>
+          <StaticLabel>إلى:</StaticLabel>
+          <DottedFill flex={1}>{order.Destination || ""}</DottedFill>
+        </Page1Row>
+
+        {/* 5. الموضوع الكامل للمهمة */}
+        <Page1Row>
+          <StaticLabel>الموضوع الكامل للمهمة:</StaticLabel>
+          <DottedFill>{order.MissionSubject || ""}</DottedFill>
+        </Page1Row>
+
+        {/* 6. وسائل النقل */}
+        <Page1Row>
+          <StaticLabel>وسائل النقل:</StaticLabel>
+          <DottedFill>{order.TransportMode || ""}</DottedFill>
+        </Page1Row>
+
+        {/* 7. تاريخ الذهاب */}
+        <Page1Row>
+          <StaticLabel>تاريخ الذهاب:</StaticLabel>
+          <DottedFill>
+            {depDate ? <Ltr weight={400}>{depDate}</Ltr> : ""}
+            {depTime ? (
+              <span style={{ marginRight: "16mm", fontWeight: 400 }}>{depTime}</span>
+            ) : null}
+          </DottedFill>
+        </Page1Row>
+
+        {/* 8. تاريخ الرجوع */}
+        <Page1Row>
+          <StaticLabel>تاريخ الرجوع:</StaticLabel>
+          <DottedFill>
+            {retDate ? <Ltr weight={400}>{retDate}</Ltr> : ""}
+            {retTime ? (
+              <span style={{ marginRight: "16mm", fontWeight: 400 }}>{retTime}</span>
+            ) : null}
+          </DottedFill>
+        </Page1Row>
+
+        {/* 9. يرجى من السلطات... + [Regular Name] + [BOLD في أداء مهمته(ها)] + [Trailing Dots] */}
+        <Page1Row gap="6px">
+          <StaticLabel>
+            يرجى من السلطات المدنية والعسكرية أن تسهل للسيد (ة):
+          </StaticLabel>
+          <DottedFill flex={1.15} minWidth="32mm">
+            {name}
+          </DottedFill>
+          <StaticLabel>في أداء مهمته(ها)</StaticLabel>
+          <DottedFill flex={0.55} minWidth="18mm">
+            {""}
+          </DottedFill>
+        </Page1Row>
+
+        {/* 10. وثيقة الهوية + المسلمة في + بـ */}
+        <Page1Row gap="8px">
+          <StaticLabel>وثيقة الهوية:</StaticLabel>
+          <DottedFill flex={1.15}>{order.IdDocument || ""}</DottedFill>
+          <StaticLabel>المسلمة في:</StaticLabel>
+          <DottedFill flex={0.95}>
+            {idDate ? <Ltr weight={400}>{idDate}</Ltr> : ""}
+          </DottedFill>
+          <StaticLabel>بـ:</StaticLabel>
+          <DottedFill flex={0.9}>{order.IdDocumentPlace || ""}</DottedFill>
+        </Page1Row>
       </div>
 
-      {/* Signature (bottom-left) */}
-      <div style={{ marginTop: "12mm", alignSelf: "flex-end", width: "78mm", textAlign: "center", fontWeight: 700, fontSize: "13.5pt", lineHeight: 1.9 }}>
+      {/* Bottom-Left Signature Block */}
+      <div
+        style={{
+          marginTop: "13mm",
+          alignSelf: "flex-end",
+          width: "76mm",
+          textAlign: "center",
+          fontSize: "15pt",
+          lineHeight: 1.55,
+        }}
+      >
         <div>
-          حرر بالشلف، في:{" "}
-          {issueDate ? <Ltr>{issueDate}</Ltr> : "......../......../........"}
+          <span style={{ fontWeight: 700 }}>حرر بالشلف، في: </span>
+          <span style={{ fontWeight: 400 }}>
+            {issueDate ? <Ltr weight={400}>{issueDate}</Ltr> : "..../..../........"}
+          </span>
         </div>
-        <div>{order.SignatoryTitle || "المدير"}</div>
+        <div style={{ fontWeight: 700, marginTop: "1.5mm" }}>
+          {order.SignatoryTitle || "المدير"}
+        </div>
       </div>
     </div>
   );
 }
 
-const cell = {
+// ── Page 2 («ملحق (تابع)») Helpers ───────────────────────────
+
+/** Exact 10-column proportions from official Word XML [27.2, 14.1, 13.4, 13.8, 14.8, 13.2, 13.5, 14.4, 13.7, 44.2] mm */
+const GRID_COL_WIDTHS = [
+  "14.92%", // Col 1: الوجهات
+  "7.73%",  // Col 2: الذهاب من الموقع (تاريخ عمودي)
+  "7.35%",  // Col 3: الذهاب من الموقع (ساعة)
+  "7.57%",  // Col 4: الوصول إلى الوجهة (تاريخ عمودي)
+  "8.12%",  // Col 5: الوصول إلى الوجهة (ساعة)
+  "7.24%",  // Col 6: العودة إلى الموقع (تاريخ عمودي)
+  "7.41%",  // Col 7: العودة إلى الموقع (ساعة)
+  "7.90%",  // Col 8: الوصول إلى الموقع (تاريخ عمودي)
+  "7.52%",  // Col 9: الوصول إلى الموقع (ساعة)
+  "24.24%", // Col 10: وسيلة النقل
+];
+
+const gridCellBase = {
   border: `1px solid ${INK}`,
-  padding: "2px 3px",
+  padding: "1px 2px",
   textAlign: "center",
   verticalAlign: "middle",
   color: INK,
 };
 
-const Dotted = ({ children, flex = 1 }) => (
-  <span style={{ flex, borderBottom: `1px dotted ${INK}`, minHeight: "1.3em", textAlign: "center", lineHeight: 1.3 }}>
+/** Bottom-to-top vertical rotated date matching Word `btLr` cell text direction. */
+const VerticalDate = ({ value }) => {
+  if (!value) return null;
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        width: "100%",
+        height: "100%",
+      }}
+    >
+      <span
+        dir="ltr"
+        style={{
+          writingMode: "vertical-rl",
+          transform: "rotate(180deg)",
+          whiteSpace: "nowrap",
+          fontWeight: 400,
+          fontSize: "13.5pt",
+          lineHeight: 1,
+          color: INK,
+          unicodeBidi: "isolate",
+        }}
+      >
+        {value}
+      </span>
+    </div>
+  );
+};
+
+const Page2Dotted = ({ children, flex = 1, fontSize = "14.5pt" }) => (
+  <span
+    style={{
+      flex,
+      borderBottom: `1px dotted ${INK}`,
+      minHeight: "1.05em",
+      textAlign: "center",
+      fontWeight: 400,
+      fontSize,
+      lineHeight: 1.05,
+      padding: "0 3px 1px 3px",
+      whiteSpace: "nowrap",
+      overflow: "hidden",
+    }}
+  >
     {children}
   </span>
 );
 
-const sectionBorder = { borderBottom: `1px solid ${INK}` };
-
 function PageTwo({ order }) {
   const prefill = Boolean(order.PrefillTravelGrid);
-  const name = order.EmployeeFullName || "";
-  const rows = [0, 1, 2];
+  const name = String(order.EmployeeFullName || "").trim();
+  const parsedNotes = parseMissionNotes(order.Notes);
 
-  const rowData = (idx) => {
+  const shortFrom =
+    String(order.AnnexShortFrom ?? parsedNotes.annex.from ?? "").trim() ||
+    deriveShortPlace(order.DepartureLocation) ||
+    "الشلف";
+  const shortTo =
+    String(order.AnnexShortTo ?? parsedNotes.annex.to ?? "").trim() ||
+    deriveShortPlace(order.Destination);
+  const attestationCity =
+    String(order.AnnexAttestationCity ?? parsedNotes.annex.city ?? "").trim() ||
+    "الشلف";
+
+  const depDate = ymd(order.DepartureDate);
+  const retDate = ymd(order.ReturnDate);
+  const depHHMM = extractPureTime(order.DepartureTime);
+  const retHHMM = extractPureTime(order.ReturnTime);
+
+  const rowHeights = ["25mm", "20mm", "20mm"];
+
+  const getRowValues = (idx) => {
     if (!prefill || idx !== 0) return null;
     return {
-      from: order.DepartureLocation || "",
-      to: order.Destination || "",
-      cells: [ymd(order.DepartureDate), order.DepartureTime || "", "", "", ymd(order.ReturnDate), order.ReturnTime || "", "", ""],
+      from: shortFrom,
+      to: shortTo,
+      // Pairs of [verticalDate, horizontalHHMM] for the 4 travel stages:
+      // 1) الذهاب من الموقع  2) الوصول إلى الوجهة  3) العودة إلى الموقع  4) الوصول إلى الموقع
+      pairs: [
+        [depDate, depHHMM],
+        [depDate, ""],
+        [retDate, ""],
+        [retDate, retHHMM],
+      ],
       transport: order.TransportMode || "",
     };
   };
 
   return (
     <div
-      className="mission-a4-sheet mission-page-2"
+      className="mo-page mission-a4-sheet mission-page-2"
       style={{
-        ...sheetStyle,
-        padding: "11mm 13mm 11mm 13mm",
-        fontSize: "11.5pt",
+        ...basePageStyle,
+        padding: "10mm 10mm 10mm 10mm",
         pageBreakAfter: "avoid",
         breakAfter: "avoid",
         pageBreakInside: "avoid",
         breakInside: "avoid",
       }}
     >
-      <div style={{ textAlign: "center", fontWeight: 700, fontSize: "14pt", marginBottom: "3mm" }}>ملحق (تابع)</div>
+      {/* Top Centered Annex Heading */}
+      <div
+        style={{
+          textAlign: "center",
+          fontWeight: 700,
+          fontSize: "16pt",
+          lineHeight: 1.15,
+          marginBottom: "2mm",
+        }}
+      >
+        ملحق (تابع)
+      </div>
 
-      <div style={{ flex: 1, border: `1.5px solid ${INK}`, display: "flex", flexDirection: "column", minHeight: 0 }}>
-        {/* 1. Visas */}
-        <div style={{ ...sectionBorder, padding: "2mm 3mm 0 3mm", height: "36mm", display: "flex", flexDirection: "column" }}>
-          <div style={{ textAlign: "center", fontWeight: 700, fontSize: "12pt" }}>خانة مخصصة للتأشيرات (1)</div>
-          <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 700, marginTop: "2.5mm" }}>
+      {/* Full-Width, Full-Height Bordered Outer Frame */}
+      <div
+        style={{
+          width: "100%",
+          height: "calc(297mm - 28.5mm)",
+          border: `1.5px solid ${INK}`,
+          boxSizing: "border-box",
+          display: "flex",
+          flexDirection: "column",
+          overflow: "hidden",
+        }}
+      >
+        {/* Row 0: خانة مخصصة للتأشيرات (1) */}
+        <div
+          style={{
+            borderBottom: `1px solid ${INK}`,
+            padding: "1.5mm 3mm 2mm 3mm",
+            height: "22mm",
+            boxSizing: "border-box",
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "space-between",
+          }}
+        >
+          <div style={{ textAlign: "center", fontWeight: 700, fontSize: "15pt", lineHeight: 1.15 }}>
+            خانة مخصصة للتأشيرات (1)
+          </div>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              fontWeight: 700,
+              fontSize: "15pt",
+              lineHeight: 1.15,
+              paddingLeft: "26mm",
+            }}
+          >
             <span>تاريخ ووقت الوصول:</span>
             <span>تاريخ ووقت الخروج:</span>
           </div>
         </div>
 
-        {/* 2. Financial advance */}
-        <div style={{ ...sectionBorder, padding: "2mm 3mm 2.5mm 3mm", display: "flex", flexDirection: "column", gap: "3.2mm" }}>
-          <div style={{ display: "flex", gap: "4px", alignItems: "flex-end" }}>
-            <span style={{ whiteSpace: "nowrap" }}>تسبيق محصل عند الذهاب – حصل على المبلغ:</span>
-            <Dotted />
+        {/* Row 1: التسبيق المالي */}
+        <div
+          style={{
+            borderBottom: `1px solid ${INK}`,
+            padding: "1.5mm 3mm 2mm 3mm",
+            fontSize: "14.5pt",
+            lineHeight: 1.25,
+            display: "flex",
+            flexDirection: "column",
+            gap: "2.2mm",
+          }}
+        >
+          <div>
+            <div>تسبيق محصل عند الذهاب – حصل على المبلغ:</div>
+            <div style={{ borderBottom: `1px dotted ${INK}`, height: "3.2mm", width: "100%" }} />
           </div>
-          <div style={{ display: "flex", gap: "4px", alignItems: "flex-end" }}>
-            <span style={{ whiteSpace: "nowrap" }}>بعنوان أن تسبيق تبعا لكشف الحساب رقم:</span>
-            <Dotted />
+          <div style={{ display: "flex", alignItems: "baseline", gap: "4px" }}>
+            <span style={{ whiteSpace: "nowrap" }}>
+              بعنوان أن تسبيق تبعا لكشف الحساب رقم:
+            </span>
+            <Page2Dotted flex={1} />
             <span style={{ whiteSpace: "nowrap" }}>لهذا اليوم.</span>
-            <Dotted flex={0.6} />
+            <Page2Dotted flex={0.95} />
           </div>
-          <div style={{ display: "flex", gap: "4px", alignItems: "flex-end" }}>
-            <span>بـ:</span>
-            <Dotted />
-            <span>في:</span>
-            <Dotted />
+          <div style={{ display: "flex", alignItems: "baseline", gap: "4px", width: "56%" }}>
+            <span style={{ whiteSpace: "nowrap" }}>بـ:</span>
+            <Page2Dotted flex={1} />
+            <span style={{ whiteSpace: "nowrap" }}>في:</span>
+            <Page2Dotted flex={1} />
           </div>
         </div>
 
-        {/* 3. Travel execution */}
-        <div style={{ ...sectionBorder, textAlign: "center", fontWeight: 700, fontSize: "12pt", padding: "1mm 0" }}>تنفيذ التنقل</div>
-        <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", fontSize: "10.5pt", color: INK }}>
+        {/* Row 2: تنفيذ التنقل Bar */}
+        <div
+          style={{
+            borderBottom: `1px solid ${INK}`,
+            textAlign: "center",
+            fontWeight: 700,
+            fontSize: "15pt",
+            lineHeight: 1.15,
+            padding: "0.8mm 0",
+          }}
+        >
+          تنفيذ التنقل
+        </div>
+
+        {/* Rows 3–7: 10-Column Travel Execution Grid */}
+        <table
+          style={{
+            width: "100%",
+            borderCollapse: "collapse",
+            tableLayout: "fixed",
+            color: INK,
+          }}
+        >
           <colgroup>
-            <col style={{ width: "21%" }} />
-            {Array.from({ length: 8 }).map((_, i) => (
-              <col key={i} style={{ width: "8.25%" }} />
+            {GRID_COL_WIDTHS.map((w, idx) => (
+              <col key={idx} style={{ width: w }} />
             ))}
-            <col style={{ width: "13%" }} />
           </colgroup>
           <thead>
-            <tr>
-              <th rowSpan={2} style={{ ...cell, borderRight: "none", fontWeight: 700 }}>الوجهات</th>
-              <th colSpan={8} style={{ ...cell, borderTop: "none", fontWeight: 700 }}>التواريخ - الساعات</th>
-              <th rowSpan={2} style={{ ...cell, borderLeft: "none", borderTop: "none", fontWeight: 700 }}>وسيلة النقل</th>
+            <tr style={{ height: "7.5mm" }}>
+              <th
+                rowSpan={2}
+                style={{
+                  ...gridCellBase,
+                  borderTop: "none",
+                  borderRight: "none",
+                  fontWeight: 700,
+                  fontSize: "15pt",
+                }}
+              >
+                الوجهات
+              </th>
+              <th
+                colSpan={8}
+                style={{
+                  ...gridCellBase,
+                  borderTop: "none",
+                  fontWeight: 700,
+                  fontSize: "15pt",
+                }}
+              >
+                التواريخ - الساعات
+              </th>
+              <th
+                rowSpan={2}
+                style={{
+                  ...gridCellBase,
+                  borderTop: "none",
+                  borderLeft: "none",
+                  fontWeight: 700,
+                  fontSize: "15pt",
+                }}
+              >
+                وسيلة النقل
+              </th>
             </tr>
-            <tr>
-              {["الذهاب من الموقع", "الوصول إلى الوجهة", "العودة إلى الموقع", "الوصول إلى الموقع"].map((h) => (
-                <th key={h} colSpan={2} style={{ ...cell, fontWeight: 700, lineHeight: 1.25 }}>{h}</th>
+            <tr style={{ height: "11mm" }}>
+              {[
+                "الذهاب من الموقع",
+                "الوصول إلى الوجهة",
+                "العودة إلى الموقع",
+                "الوصول إلى الموقع",
+              ].map((subHeader) => (
+                <th
+                  key={subHeader}
+                  colSpan={2}
+                  style={{
+                    ...gridCellBase,
+                    fontWeight: 700,
+                    fontSize: "14pt",
+                    lineHeight: 1.05,
+                    padding: "1px 3px",
+                  }}
+                >
+                  {subHeader}
+                </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {rows.map((idx) => {
-              const d = rowData(idx);
+            {[0, 1, 2].map((rowIdx) => {
+              const rv = getRowValues(rowIdx);
               return (
-                <tr key={idx} style={{ height: "15mm" }}>
-                  <td style={{ ...cell, borderRight: "none", textAlign: "right", fontSize: "10pt", lineHeight: 1.7 }}>
-                    <div style={{ display: "flex", gap: "3px" }}>
-                      <span>من:</span>
-                      <Dotted>{d?.from || ""}</Dotted>
+                <tr key={rowIdx} style={{ height: rowHeights[rowIdx] }}>
+                  {/* Col 1: الوجهات (من / إلى) */}
+                  <td
+                    style={{
+                      ...gridCellBase,
+                      borderRight: "none",
+                      textAlign: "right",
+                      verticalAlign: "middle",
+                      padding: "1.5mm 2mm",
+                      fontSize: "13.5pt",
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "baseline",
+                        gap: "3px",
+                        marginBottom: "2mm",
+                      }}
+                    >
+                      <span style={{ whiteSpace: "nowrap" }}>من:</span>
+                      <span
+                        style={{
+                          flex: 1,
+                          borderBottom: rv?.from ? "none" : `1px dotted ${INK}`,
+                          fontWeight: 400,
+                          lineHeight: 1.05,
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                        }}
+                      >
+                        {rv?.from || ""}
+                      </span>
                     </div>
-                    <div style={{ display: "flex", gap: "3px" }}>
-                      <span>إلى:</span>
-                      <Dotted>{d?.to || ""}</Dotted>
+                    <div style={{ display: "flex", alignItems: "baseline", gap: "3px" }}>
+                      <span style={{ whiteSpace: "nowrap" }}>إلى:</span>
+                      <span
+                        style={{
+                          flex: 1,
+                          borderBottom: rv?.to ? "none" : `1px dotted ${INK}`,
+                          fontWeight: 400,
+                          lineHeight: 1.05,
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                        }}
+                      >
+                        {rv?.to || ""}
+                      </span>
                     </div>
                   </td>
-                  {Array.from({ length: 8 }).map((_, c) => (
-                    <td key={c} style={{ ...cell, fontSize: "9pt" }}>
-                      {d?.cells?.[c] ? <Ltr>{d.cells[c]}</Ltr> : ""}
-                    </td>
-                  ))}
-                  <td style={{ ...cell, borderLeft: "none", fontSize: "9.5pt" }}>{d?.transport || ""}</td>
+
+                  {/* Cols 2–9: 4 pairs of [Vertical Date, Horizontal Pure HH:MM] */}
+                  {[0, 1, 2, 3].map((pairIdx) => {
+                    const dateVal = rv?.pairs?.[pairIdx]?.[0] || "";
+                    const timeVal = rv?.pairs?.[pairIdx]?.[1] || "";
+                    return (
+                      <React.Fragment key={pairIdx}>
+                        <td style={{ ...gridCellBase, padding: "1px 0" }}>
+                          <VerticalDate value={dateVal} />
+                        </td>
+                        <td
+                          style={{
+                            ...gridCellBase,
+                            fontSize: "13.5pt",
+                            fontWeight: 400,
+                          }}
+                        >
+                          {timeVal ? <Ltr weight={400}>{timeVal}</Ltr> : ""}
+                        </td>
+                      </React.Fragment>
+                    );
+                  })}
+
+                  {/* Col 10: وسيلة النقل */}
+                  <td
+                    style={{
+                      ...gridCellBase,
+                      borderLeft: "none",
+                      fontSize: "14.5pt",
+                      fontWeight: 400,
+                    }}
+                  >
+                    {rv?.transport || ""}
+                  </td>
                 </tr>
               );
             })}
           </tbody>
         </table>
 
-        {/* 4. Totals */}
-        <div style={{ ...sectionBorder, padding: "2mm 3mm", display: "flex", gap: "4px", alignItems: "flex-end" }}>
+        {/* Row 8: مجموع مدة التنقل */}
+        <div
+          style={{
+            borderBottom: `1px solid ${INK}`,
+            padding: "1.2mm 3mm",
+            fontSize: "14.5pt",
+            display: "flex",
+            alignItems: "baseline",
+            gap: "5px",
+          }}
+        >
           <span style={{ whiteSpace: "nowrap" }}>مجموع مدة التنقل:</span>
-          <Dotted />
-          <span>أيام:</span>
-          <Dotted />
-          <span>ساعات:</span>
-          <Dotted />
-        </div>
-        <div style={{ ...sectionBorder, padding: "2mm 3mm", display: "flex", gap: "4px", alignItems: "flex-end" }}>
-          <span style={{ whiteSpace: "nowrap" }}>عدد الليالي في ضيافة المصلحة المستقبلة:</span>
-          <Dotted />
+          <Page2Dotted flex={1.1} />
+          <span style={{ whiteSpace: "nowrap" }}>أيام:</span>
+          <Page2Dotted flex={0.9} />
+          <span style={{ whiteSpace: "nowrap" }}>ساعات:</span>
+          <Page2Dotted flex={1.1} />
         </div>
 
-        {/* 5. Attestations */}
-        <div style={{ display: "flex", padding: "3mm 3mm 0 3mm", gap: "8mm", lineHeight: 1.9 }}>
-          <div style={{ flex: 1.15, display: "flex", flexDirection: "column" }}>
-            <div style={{ display: "flex", gap: "4px", alignItems: "flex-end" }}>
-              <span style={{ whiteSpace: "nowrap" }}>إن <sup>(2)</sup> السيد/السيدة:</span>
-              <Dotted>{prefill ? name : ""}</Dotted>
-            </div>
-            <div>يشهد بصحة البيانات المسجلة أعلاه</div>
-            <div style={{ display: "flex", gap: "4px", alignItems: "flex-end" }}>
-              <span>بـ:</span>
-              <Dotted />
-              <span>في:</span>
-              <Dotted />
-            </div>
-            <div style={{ textAlign: "center", marginTop: "6mm", fontWeight: 700 }}>الإمضاء</div>
-          </div>
-          <div style={{ flex: 1, display: "flex", flexDirection: "column" }}>
-            <div>يثبت <sup>(3)</sup> حقيقة الخدمة وصحة المعلومات المسجلة أعلاه</div>
-            <div style={{ display: "flex", gap: "4px", alignItems: "flex-end", marginTop: "1.9em" }}>
-              <span>حرر بـ:</span>
-              <Dotted />
-              <span>في:</span>
-              <Dotted />
-            </div>
-            <div style={{ textAlign: "center", marginTop: "6mm", fontWeight: 700 }}>الإمضاء</div>
-          </div>
+        {/* Row 9: عدد الليالي في ضيافة المصلحة المستقبلة */}
+        <div
+          style={{
+            borderBottom: `1px solid ${INK}`,
+            padding: "1.2mm 3mm",
+            fontSize: "14.5pt",
+            display: "flex",
+            alignItems: "baseline",
+            gap: "5px",
+          }}
+        >
+          <span style={{ whiteSpace: "nowrap" }}>
+            عدد الليالي في ضيافة المصلحة المستقبلة:
+          </span>
+          <Page2Dotted flex={1} />
         </div>
 
-        {/* 6. Footnotes */}
-        <div style={{ marginTop: "auto", padding: "0 3mm 2.5mm 3mm", fontSize: "9.5pt", lineHeight: 1.6 }}>
-          <div style={{ width: "48mm", borderTop: `1px dashed ${INK}`, marginBottom: "1.5mm" }} />
-          <div>(1): الهيئة أو المصلحة المستقبلة.</div>
-          <div>(2): إسم ولقب المأمور بالمهمة.</div>
-          <div>(3): رئيس المصلحة أو الهيئة المستقبلة.</div>
-          <div>(تشطب البيانات غير المفيدة)</div>
-          <div><span style={{ fontWeight: 700 }}>ملاحظة:</span> يجب على كل إدارة أو مؤسسة أو هيئة ملء الخانة المناسبة.</div>
+        {/* Row 10: Flex-Fill Bottom Cell — Attestations, Signatures & Pinned Footnotes */}
+        <div
+          style={{
+            flex: 1,
+            display: "flex",
+            flexDirection: "column",
+            padding: "2mm 3mm 2mm 3mm",
+            minHeight: 0,
+          }}
+        >
+          {/* Side-by-Side Attestations */}
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              gap: "8mm",
+              fontSize: "14.5pt",
+              lineHeight: 1.35,
+            }}
+          >
+            {/* Right Column: Employee Attestation (2) */}
+            <div style={{ flex: 1.15, display: "flex", flexDirection: "column", gap: "1.2mm" }}>
+              <div style={{ display: "flex", alignItems: "baseline", gap: "4px" }}>
+                <span style={{ whiteSpace: "nowrap" }}>
+                  ـ إن <sup style={{ fontSize: "9.5pt" }}>(2)</sup> السيد/السيدة:
+                </span>
+                <Page2Dotted flex={1}>{prefill ? name : ""}</Page2Dotted>
+              </div>
+              <div style={{ paddingRight: "3mm" }}>يشهد بصحة البيانات المسجلة أعلاه</div>
+              <div style={{ display: "flex", alignItems: "baseline", gap: "4px", marginTop: "0.8mm" }}>
+                <span style={{ whiteSpace: "nowrap" }}>بـ:</span>
+                <Page2Dotted flex={0.9}>{prefill ? attestationCity : ""}</Page2Dotted>
+                <span style={{ whiteSpace: "nowrap" }}>في:</span>
+                <Page2Dotted flex={1.1} />
+              </div>
+              <div style={{ textAlign: "center", marginTop: "4.5mm", fontSize: "14.5pt" }}>
+                الإمضاء
+              </div>
+            </div>
+
+            {/* Left Column: Host Authority Attestation (3) */}
+            <div style={{ flex: 0.95, display: "flex", flexDirection: "column", gap: "1.2mm" }}>
+              <div>
+                ـ يثبت <sup style={{ fontSize: "9.5pt" }}>(3)</sup> حقيقة الخدمة وصحة
+              </div>
+              <div style={{ paddingRight: "4mm" }}>المعلومات المسجلة أعلاه</div>
+              <div style={{ display: "flex", alignItems: "baseline", gap: "4px", marginTop: "0.8mm" }}>
+                <span style={{ whiteSpace: "nowrap" }}>حرر بـ:</span>
+                <Page2Dotted flex={0.9} />
+                <span style={{ whiteSpace: "nowrap" }}>في:</span>
+                <Page2Dotted flex={1.1} />
+              </div>
+              <div style={{ textAlign: "center", marginTop: "4.5mm", fontSize: "14.5pt" }}>
+                الإمضاء
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom-Right Footnotes Pinned Under Dashed Line */}
+          <div
+            style={{
+              marginTop: "auto",
+              fontSize: "12pt",
+              lineHeight: 1.22,
+              textAlign: "right",
+            }}
+          >
+            <div style={{ fontFamily: "monospace", fontSize: "10pt", letterSpacing: "0.5px" }}>
+              ------------------------
+            </div>
+            <div>
+              <span style={{ fontWeight: 700 }}>(1):</span> الهيئة أو المصلحة المستقبلة.
+            </div>
+            <div>
+              <span style={{ fontWeight: 700 }}>(2):</span> اسم ولقب المأمور بالمهمة.
+            </div>
+            <div>
+              <span style={{ fontWeight: 700 }}>(3):</span> رئيس المصلحة أو الهيئة المستقبلة.
+            </div>
+            <div style={{ fontSize: "11pt" }}>(تشطب البيانات غير المفيدة)</div>
+            <div>
+              <span style={{ fontWeight: 700 }}>ملاحظة:</span> يجب على كل إدارة أو مؤسسة أو هيئة ملء
+              الخانة المناسبة.
+            </div>
+          </div>
         </div>
       </div>
     </div>
   );
 }
 
-export default function MissionOrderDocument({ order = {}, pageGap = 0, showShadow = false }) {
+/**
+ * Renders Page 1, Page 2, or Both stacked (`viewMode`: 'both' | 'page1' | 'page2').
+ * When printing (`viewMode` omitted / `'both'`), renders strictly 2 A4 sheets.
+ */
+export default function MissionOrderDocument({
+  order = {},
+  pageGap = 0,
+  showShadow = false,
+  viewMode = "both",
+}) {
   const previewCardStyle = showShadow
-    ? { boxShadow: "0 6px 24px rgba(15, 23, 42, 0.12)", border: "1px solid #cbd5e1" }
+    ? {
+        boxShadow: "0 10px 28px rgba(15, 23, 42, 0.13)",
+        border: "1px solid #cbd5e1",
+        background: "#ffffff",
+      }
     : null;
+
+  const showPage1 = viewMode === "both" || viewMode === "page1";
+  const showPage2 = viewMode === "both" || viewMode === "page2";
 
   return (
     <div
       className="mission-order-document"
       dir="rtl"
-      style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: pageGap, color: INK }}
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        gap: pageGap,
+        color: INK,
+      }}
     >
-      <div className="mission-sheet-wrapper" style={previewCardStyle}>
-        <PageOne order={order} />
-      </div>
-      <div className="mission-sheet-wrapper" style={previewCardStyle}>
-        <PageTwo order={order} />
-      </div>
+      {showPage1 && (
+        <div className="mission-sheet-wrapper" style={previewCardStyle}>
+          <PageOne order={order} />
+        </div>
+      )}
+      {showPage2 && (
+        <div className="mission-sheet-wrapper" style={previewCardStyle}>
+          <PageTwo order={order} />
+        </div>
+      )}
     </div>
   );
 }
-
-export { DOTS };
