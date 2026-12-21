@@ -162,24 +162,28 @@ const Page1Row = ({ children }) => (
 );
 
 /**
- * Top-right diagonal Algerian flag ribbon — flush at top: 0; right: 0;
- * Solid #D21034 (Red inner), #FFFFFF (White middle), #006233 (Green outer) with ZERO strokes/borders.
+ * Top-right diagonal Algerian flag ribbon — exact Word XML geometry from «العبراوي عمر.docx»:
+ * 50.82° slope, Green (#00B050) = 3.00mm, White gap (#FFFFFF) = 2.94mm, Red (#FF0000) = 3.39mm,
+ * exiting the right A4 edge cleanly at y = 49.95mm (level with the «الرقم:» line), ZERO strokes.
  */
 const FlagRibbon = () => (
   <svg
-    className="mission-flag-ribbon"
-    width="40mm"
-    height="40mm"
-    viewBox="0 0 100 100"
-    preserveAspectRatio="none"
+    className="mo-flag-ribbon"
+    viewBox="0 0 60 60"
+    width="60mm"
+    height="60mm"
     stroke="none"
-    strokeWidth={0}
+    strokeWidth="0"
+    aria-hidden="true"
     style={{
       position: "absolute",
       top: 0,
       right: 0,
-      zIndex: 2,
+      width: "60mm",
+      height: "60mm",
       pointerEvents: "none",
+      zIndex: 2,
+      overflow: "visible",
       stroke: "none",
       strokeWidth: 0,
       border: "none",
@@ -188,28 +192,49 @@ const FlagRibbon = () => (
       WebkitPrintColorAdjust: "exact",
       printColorAdjust: "exact",
     }}
-    aria-hidden="true"
   >
+    {/* Exact Word XML stripes: 50.82 deg slope, Green=3.00mm, White gap=2.94mm, Red=3.39mm */}
     <polygon
-      points="0,0 11,0 100,89 100,100"
-      fill="#D21034"
+      points="27.46,0 31.33,0 60,35.18 60,39.93"
+      fill="#00B050"
       stroke="none"
-      strokeWidth={0}
-      style={{ stroke: "none", strokeWidth: 0, border: "none", outline: "none" }}
+      strokeWidth="0"
+      style={{
+        stroke: "none",
+        strokeWidth: 0,
+        border: "none",
+        outline: "none",
+        WebkitPrintColorAdjust: "exact",
+        printColorAdjust: "exact",
+      }}
     />
     <polygon
-      points="11,0 21,0 100,79 100,89"
+      points="23.67,0 27.46,0 60,39.93 60,44.58"
       fill="#FFFFFF"
       stroke="none"
-      strokeWidth={0}
-      style={{ stroke: "none", strokeWidth: 0, border: "none", outline: "none" }}
+      strokeWidth="0"
+      style={{
+        stroke: "none",
+        strokeWidth: 0,
+        border: "none",
+        outline: "none",
+        WebkitPrintColorAdjust: "exact",
+        printColorAdjust: "exact",
+      }}
     />
     <polygon
-      points="21,0 32,0 100,68 100,79"
-      fill="#006233"
+      points="19.29,0 23.67,0 60,44.58 60,49.95"
+      fill="#FF0000"
       stroke="none"
-      strokeWidth={0}
-      style={{ stroke: "none", strokeWidth: 0, border: "none", outline: "none" }}
+      strokeWidth="0"
+      style={{
+        stroke: "none",
+        strokeWidth: 0,
+        border: "none",
+        outline: "none",
+        WebkitPrintColorAdjust: "exact",
+        printColorAdjust: "exact",
+      }}
     />
   </svg>
 );
@@ -250,7 +275,7 @@ function PageOne({ order }) {
       className="mo-page mission-a4-sheet mission-page-1"
       style={{
         ...basePageStyle,
-        padding: "13mm 10mm 10mm 10mm",
+        padding: "7mm 10mm 10mm 10mm",
         pageBreakAfter: "always",
         breakAfter: "page",
         pageBreakInside: "avoid",
@@ -270,23 +295,23 @@ function PageOne({ order }) {
             fontFamily: DOC_FONT,
             fontWeight: 400,
             fontSize: "15pt",
-            lineHeight: 1.2,
+            lineHeight: 1.18,
             textDecoration: "underline",
             textUnderlineOffset: "3px",
-            marginTop: "0.5mm",
+            marginTop: "0.4mm",
           }}
         >
           République Algérienne Démocratique et Populaire
         </div>
       </div>
 
-      {/* Right Ministry Hierarchy + Left QR Verification Badge */}
+      {/* Right Ministry Hierarchy (finishing ~49.8mm from top, level with ribbon exit at 49.95mm) + Left QR Badge */}
       <div
         style={{
           display: "flex",
           justifyContent: "space-between",
           alignItems: "flex-start",
-          marginTop: "4mm",
+          marginTop: "2.5mm",
           position: "relative",
           zIndex: 1,
         }}
@@ -295,12 +320,12 @@ function PageOne({ order }) {
           style={{
             fontWeight: 700,
             fontSize: "15pt",
-            lineHeight: 1.35,
-            paddingRight: "3mm",
+            lineHeight: 1.25,
+            paddingRight: "4mm",
           }}
         >
-          <div style={{ paddingRight: "10mm" }}>وزارة المالية</div>
-          <div style={{ paddingRight: "3mm" }}>المديرية العامة للأملاك الوطنية</div>
+          <div style={{ paddingRight: "13mm" }}>وزارة المالية</div>
+          <div style={{ paddingRight: "6mm" }}>المديرية العامة للأملاك الوطنية</div>
           <div>المديرية الجهوية للأملاك الوطنية بالشلف</div>
           <div
             className="mo-field-row"
@@ -334,7 +359,7 @@ function PageOne({ order }) {
       </div>
 
       {/* Main Centered Title */}
-      <div style={{ textAlign: "center", marginTop: "4.5mm", marginBottom: "7.5mm" }}>
+      <div style={{ textAlign: "center", marginTop: "6mm", marginBottom: "8mm" }}>
         <div
           style={{
             fontWeight: 700,

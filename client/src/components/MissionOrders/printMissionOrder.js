@@ -90,6 +90,8 @@ export function printMissionOrderInIframe(rawOrder = {}, customTitle = "") {
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
+    .mo-flag-ribbon,
+    .mo-flag-ribbon *,
     .mission-flag-ribbon,
     .mission-flag-ribbon * {
       stroke: none !important;
@@ -97,6 +99,8 @@ export function printMissionOrderInIframe(rawOrder = {}, customTitle = "") {
       border: none !important;
       outline: none !important;
       box-shadow: none !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
     }
     .mo-field-row {
       display: flex;
