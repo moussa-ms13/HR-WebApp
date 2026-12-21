@@ -67,12 +67,17 @@ const ymd = (value) => formatOfficialDateYMD(value, "") || "";
  * Empty flex item inside `align-items: baseline` aligns its 1px dotted bottom border
  * directly onto the Arabic script baseline without underlining adjacent text.
  */
-const DotLeader = ({ flex = 1, minWidth = "8px", margin = "0 3px" }) => (
+const DotLeader = ({
+  flex = 1,
+  basis = null,
+  minWidth = "8px",
+  margin = "0 3px",
+}) => (
   <span
     className="mo-dot-leader"
     aria-hidden="true"
     style={{
-      flex: `${flex} 1 ${minWidth}`,
+      flex: `${flex} 1 ${basis || minWidth}`,
       minWidth,
       height: 0,
       borderBottom: `1px dotted ${INK}`,
@@ -501,25 +506,24 @@ function PageOne({ order }) {
           )}
         </Page1Row>
 
-        {/* 9. يرجى من السلطات... [dots] [Regular Name] [BOLD في أداء مهمته(ها)] [dots] */}
+        {/* 9. يرجى من السلطات... [dots] [Regular Name] [short dots] [BOLD في أداء مهمته(ها)] [dots] */}
         <Page1Row>
           <StaticLabel>
             يرجى من السلطات المدنية والعسكرية أن تسهل للسيد (ة):
           </StaticLabel>
           {name ? (
             <>
-              <DotLeader flex={1} minWidth="8px" />
-              <span style={{ whiteSpace: "nowrap" }}>
-                <ValueText>{name}</ValueText>{" "}
-                <StaticLabel>في أداء مهمته(ها)</StaticLabel>
-              </span>
-              <DotLeader flex={1} minWidth="8px" />
+              <DotLeader flex={0.85} basis="16mm" minWidth="6px" />
+              <ValueText>{name}</ValueText>
+              <DotLeader flex={0.55} basis="10mm" minWidth="6px" />
+              <StaticLabel>في أداء مهمته(ها)</StaticLabel>
+              <DotLeader flex={1.5} basis="18mm" minWidth="6px" />
             </>
           ) : (
             <>
-              <DotLeader flex={1.3} minWidth="14mm" />
+              <DotLeader flex={1.3} basis="18mm" minWidth="12mm" />
               <StaticLabel>في أداء مهمته(ها)</StaticLabel>
-              <DotLeader flex={0.7} minWidth="10mm" />
+              <DotLeader flex={0.8} basis="14mm" minWidth="10mm" />
             </>
           )}
         </Page1Row>
