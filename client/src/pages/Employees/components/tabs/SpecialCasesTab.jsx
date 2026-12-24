@@ -11,7 +11,7 @@ import {
   ALL_SPECIAL_CASE_TYPES,
 } from '../../../../utils/specialCasesConstants';
 import ReintegrateModal from '../../../SpecialCases/components/ReintegrateModal';
-import { Shield, Pencil, Trash2, UserCheck } from 'lucide-react';
+import { Shield, Pencil, Trash2, UserCheck, Loader2 } from 'lucide-react';
 import { SpecialCaseStatusBadge, default as UnifiedBadge } from '../../../../components/common/UnifiedBadge';
 import RowActions from '../../../../components/common/RowActions';
 import TableSkeletonRows from '../../../../components/common/TableSkeletonRows';

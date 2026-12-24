@@ -12,6 +12,7 @@ import {
   Trash2,
   Download,
   Loader2,
+  Edit3,
   Pencil,
   Search,
   X,
